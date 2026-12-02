@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MilkBloom</string>
+    <string name="title_activity_main">MilkBloom</string>
+    <string name="package_name">com.milkbloom.app</string>
+    <string name="custom_url_scheme">com.milkbloom.app</string>
+</resources>
