@@ -39,6 +39,7 @@ import {
   type RemoteFamilyPayload,
 } from './utils/firebaseSync';
 import { getLastFeedInfo } from './utils/stats';
+import { checkForAppUpdate, type AppUpdateInfo } from './utils/updateCheck';
 import {
   DEFAULT_NURSING_TIMER,
   DEFAULT_PROFILE,
@@ -78,6 +79,8 @@ export function App() {
   const [editingEntry, setEditingEntry] = useState<LogEntry | null>(null);
   const [settingsModalTab, setSettingsModalTab] = useState<SettingsTab | null>(null);
   const [showWelcome, setShowWelcome] = useState(true);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -131,6 +134,18 @@ export function App() {
     const t = window.setTimeout(() => setToast(null), 2600);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  // Quietly check GitHub Release for newer APK version on launch
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void checkForAppUpdate().then((info) => {
+        if (info?.hasUpdate) {
+          setUpdateInfo(info);
+        }
+      });
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const applyRemotePayload = useCallback((remote: RemoteFamilyPayload) => {
     const pendingUpserts = new Map<string, LogEntry>();
@@ -413,6 +428,36 @@ export function App() {
           onOpenSync={() => setSettingsModalTab('sync')}
           onOpenSettings={() => setSettingsModalTab('profile')}
         />
+
+        {updateInfo?.hasUpdate && !updateDismissed && (
+          <div className="update-banner" role="status">
+            <div>
+              <strong>Update ready (v{updateInfo.latestVersion})</strong>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                Install over current app to keep all logs &amp; sync.
+              </div>
+            </div>
+            <div className="update-banner-actions">
+              <a
+                href={updateInfo.apkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-bottle"
+                style={{ width: 'auto', padding: '7px 12px', fontSize: '0.8rem', textDecoration: 'none' }}
+              >
+                Update
+              </a>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => setUpdateDismissed(true)}
+                aria-label="Dismiss update"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
 
         <StatusHero entries={entries} profile={profile} nowMs={nowMs} />
 

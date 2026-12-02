@@ -1082,6 +1082,26 @@ button {
   padding-left: 18px;
 }
 
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bottle-bg);
+  border: 1px solid var(--bottle-border);
+  font-size: 0.85rem;
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .guide-summary {
   font-size: 0.86rem;
   line-height: 1.45;

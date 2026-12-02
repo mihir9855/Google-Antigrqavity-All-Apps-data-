@@ -7,14 +7,26 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+def milkbloomVersionCode = project.hasProperty('MILKBLOOM_VERSION_CODE') ? project.property('MILKBLOOM_VERSION_CODE').toInteger() : 10
+def milkbloomVersionName = project.hasProperty('MILKBLOOM_VERSION_NAME') ? project.property('MILKBLOOM_VERSION_NAME').toString() : "1.0.0"
+
 android {
     namespace = "com.milkbloom.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    signingConfigs {
+        milkbloom {
+            storeFile file('milkbloom-debug.keystore')
+            storePassword 'milkbloom123'
+            keyAlias 'milkbloom'
+            keyPassword 'milkbloom123'
+        }
+    }
     defaultConfig {
         applicationId "com.milkbloom.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode milkbloomVersionCode
+        versionName milkbloomVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -23,7 +35,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.milkbloom
+        }
         release {
+            signingConfig signingConfigs.milkbloom
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

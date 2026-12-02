@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -32,7 +35,18 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0" > /dev/null 2>&1 || true
           fi
 
+      - name: Compute App Version & Build Number
+        id: ver
+        run: |
+          BUILD_NUM=$((GITHUB_RUN_NUMBER + 10))
+          APP_VER="1.0.${BUILD_NUM}"
+          echo "build_num=$BUILD_NUM" >> "$GITHUB_OUTPUT"
+          echo "app_ver=$APP_VER" >> "$GITHUB_OUTPUT"
+
       - name: Install dependencies and run tests
+        env:
+          VITE_APP_VERSION: ${{ steps.ver.outputs.app_ver }}
+          VITE_APP_BUILD: ${{ steps.ver.outputs.build_num }}
         run: |
           npm ci
           npm test
@@ -43,11 +57,13 @@ jobs:
           CAPACITOR_TELEMETRY: 'false'
         run: npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build Signed Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon \
+            -PMILKBLOOM_VERSION_CODE=${{ steps.ver.outputs.build_num }} \
+            -PMILKBLOOM_VERSION_NAME=${{ steps.ver.outputs.app_ver }}
 
       - name: Upload MilkBloom APK
         uses: actions/upload-artifact@v4

@@ -8,6 +8,7 @@ import {
   normalizeDatabaseUrl,
   parseInviteCode,
 } from './firebaseSync';
+import { parseReleaseUpdateInfo } from './updateCheck';
 import {
   computeSleepRange,
   formatBabyAge,
@@ -275,5 +276,38 @@ describe('Firebase Family Sync helpers', () => {
       new Set(['e1'])
     );
     expect(merged.map((x) => x.id)).toEqual(['e3', 'e2']);
+  });
+});
+
+describe('In-app update checker', () => {
+  it('detects newer APK builds from GitHub Release metadata', () => {
+    const info = parseReleaseUpdateInfo(
+      {
+        name: 'MilkBloom v1.0.18 (Build 18)',
+        body: 'Direct APK download.\n\n{"version":"1.0.18","build":18}',
+        assets: [
+          {
+            name: 'MilkBloom.apk',
+            browser_download_url: 'https://example.com/MilkBloom.apk',
+          },
+        ],
+      },
+      '1.0.15',
+      15
+    );
+    expect(info.hasUpdate).toBe(true);
+    expect(info.latestVersion).toBe('1.0.18');
+    expect(info.latestBuild).toBe(18);
+    expect(info.apkUrl).toBe('https://example.com/MilkBloom.apk');
+
+    const upToDate = parseReleaseUpdateInfo(
+      {
+        name: 'MilkBloom v1.0.18 (Build 18)',
+        body: '{"version":"1.0.18","build":18}',
+      },
+      '1.0.18',
+      18
+    );
+    expect(upToDate.hasUpdate).toBe(false);
   });
 });

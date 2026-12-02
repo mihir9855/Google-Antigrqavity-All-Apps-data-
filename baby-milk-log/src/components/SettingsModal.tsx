@@ -20,6 +20,12 @@ import {
   parseInviteCode,
 } from '../utils/firebaseSync';
 import { ALL_AGE_STAGES, inferStageFromBirthDate } from '../utils/formulaGuide';
+import {
+  APP_BUILD,
+  APP_VERSION,
+  checkForAppUpdate,
+  type AppUpdateInfo,
+} from '../utils/updateCheck';
 
 export type SettingsTab = 'profile' | 'sync' | 'data';
 
@@ -60,6 +66,8 @@ export function SettingsModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [lastBackupPath, setLastBackupPath] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [manualUpdateResult, setManualUpdateResult] = useState<AppUpdateInfo | null>(null);
 
   // Family Sync draft state
   const [dbUrlInput, setDbUrlInput] = useState(syncConfig.databaseUrl);
@@ -551,6 +559,52 @@ export function SettingsModal({
                     Last saved: <strong>{lastBackupPath}</strong>
                   </>
                 ) : null}
+              </div>
+            </div>
+
+            <div className="divider" />
+
+            <div>
+              <div className="field-label">
+                App Updates (Installed: v{APP_VERSION} • Build {APP_BUILD})
+              </div>
+              <div className="timer-controls">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ flex: 1 }}
+                  disabled={checkingUpdate}
+                  onClick={async () => {
+                    setCheckingUpdate(true);
+                    const res = await checkForAppUpdate();
+                    setCheckingUpdate(false);
+                    if (!res) {
+                      onNotify('Could not check updates right now');
+                      return;
+                    }
+                    setManualUpdateResult(res);
+                    onNotify(
+                      res.hasUpdate
+                        ? `Update v${res.latestVersion} available!`
+                        : 'You are on the latest version'
+                    );
+                  }}
+                >
+                  <RefreshCw size={16} />
+                  {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+                </button>
+                {manualUpdateResult?.hasUpdate && (
+                  <a
+                    href={manualUpdateResult.apkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-primary"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <Download size={16} />
+                    Update v{manualUpdateResult.latestVersion}
+                  </a>
+                )}
               </div>
             </div>
 
