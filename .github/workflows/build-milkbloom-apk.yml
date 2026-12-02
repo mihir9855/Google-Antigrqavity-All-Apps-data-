@@ -8,6 +8,9 @@ on:
       - '.github/workflows/build-milkbloom-apk.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -55,9 +58,24 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload MilkBloom APK
+      - name: Prepare MilkBloom.apk
+        run: cp baby-milk-log/android/app/build/outputs/apk/debug/app-debug.apk MilkBloom.apk
+
+      - name: Upload MilkBloom APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: MilkBloom-debug-apk
-          path: baby-milk-log/android/app/build/outputs/apk/debug/app-debug.apk
+          path: MilkBloom.apk
           if-no-files-found: error
+
+      - name: Publish Direct APK Download Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view milkbloom-latest >/dev/null 2>&1; then
+            gh release upload milkbloom-latest MilkBloom.apk --clobber
+          else
+            gh release create milkbloom-latest MilkBloom.apk \
+              --title "MilkBloom Android APK (Latest)" \
+              --notes "Direct APK download for MilkBloom (Baby Feeding & Care Log)."
+          fi
