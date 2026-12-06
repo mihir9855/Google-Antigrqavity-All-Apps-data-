@@ -164,6 +164,58 @@ export function App() {
   const syncConfigRef = useRef(syncConfig);
   syncConfigRef.current = syncConfig;
   const initialSyncSeededRef = useRef(false);
+  const uiStateRef = useRef({
+    activeTab,
+    quickAddOpen,
+    editingEntry,
+    settingsModalTab,
+    showNotificationCenter,
+  });
+  uiStateRef.current = {
+    activeTab,
+    quickAddOpen,
+    editingEntry,
+    settingsModalTab,
+    showNotificationCenter,
+  };
+
+  // Android hardware back button / swipe-back navigation
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let removeListener: (() => void) | undefined;
+    void CapacitorApp.addListener('backButton', () => {
+      const ui = uiStateRef.current;
+      if (ui.quickAddOpen) {
+        setQuickAddOpen(false);
+        return;
+      }
+      if (ui.editingEntry) {
+        setEditingEntry(null);
+        return;
+      }
+      if (ui.settingsModalTab) {
+        setSettingsModalTab(null);
+        return;
+      }
+      if (ui.showNotificationCenter) {
+        setShowNotificationCenter(false);
+        return;
+      }
+      if (ui.activeTab !== 'home') {
+        setActiveTab('home');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      void CapacitorApp.exitApp();
+    }).then((handle) => {
+      removeListener = () => {
+        void handle.remove();
+      };
+    });
+    return () => {
+      removeListener?.();
+    };
+  }, []);
 
   // Keep live timers and "time since last feed" accurate
   useEffect(() => {
