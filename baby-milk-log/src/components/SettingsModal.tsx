@@ -51,7 +51,9 @@ import { generateAndSavePdfReport } from '../utils/pdfExport';
 import {
   APP_BUILD,
   APP_VERSION,
+  applyOtaBundleNow,
   checkForAppUpdate,
+  downloadAndQueueOtaUpdate,
   type AppUpdateInfo,
 } from '../utils/updateCheck';
 
@@ -116,6 +118,7 @@ export function SettingsModal({
   const [lastBackupPath, setLastBackupPath] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [manualUpdateResult, setManualUpdateResult] = useState<AppUpdateInfo | null>(null);
+  const [manualOtaBundleId, setManualOtaBundleId] = useState<string | null>(null);
 
   // Stock purchase inputs
   const [diaperBuyQty, setDiaperBuyQty] = useState('30');
@@ -1114,34 +1117,51 @@ export function SettingsModal({
                   onClick={async () => {
                     setCheckingUpdate(true);
                     const res = await checkForAppUpdate();
-                    setCheckingUpdate(false);
                     if (!res) {
+                      setCheckingUpdate(false);
                       onNotify('Could not check updates right now');
                       return;
                     }
                     setManualUpdateResult(res);
-                    onNotify(
-                      res.hasUpdate
-                        ? `Update v${res.latestVersion} available!`
-                        : 'You are on the latest version'
-                    );
+                    if (res.hasUpdate) {
+                      const dl = await downloadAndQueueOtaUpdate(res);
+                      if (dl) {
+                        setManualOtaBundleId(dl.bundleId);
+                        onNotify(`Update v${res.latestVersion} downloaded — tap Apply!`);
+                      } else {
+                        onNotify(`Update v${res.latestVersion} available!`);
+                      }
+                    } else {
+                      onNotify('You are on the latest version');
+                    }
+                    setCheckingUpdate(false);
                   }}
                 >
                   <RefreshCw size={16} />
                   {checkingUpdate ? 'Checking...' : 'Check for Updates'}
                 </button>
-                {manualUpdateResult?.hasUpdate && (
-                  <a
-                    href={manualUpdateResult.apkUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-primary"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    <Download size={16} />
-                    Update v{manualUpdateResult.latestVersion}
-                  </a>
-                )}
+                {manualUpdateResult?.hasUpdate &&
+                  (manualOtaBundleId ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => void applyOtaBundleNow(manualOtaBundleId)}
+                    >
+                      <RefreshCw size={16} />
+                      Apply v{manualUpdateResult.latestVersion}
+                    </button>
+                  ) : (
+                    <a
+                      href={manualUpdateResult.apkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      <Download size={16} />
+                      Update v{manualUpdateResult.latestVersion}
+                    </a>
+                  ))}
               </div>
             </div>
 

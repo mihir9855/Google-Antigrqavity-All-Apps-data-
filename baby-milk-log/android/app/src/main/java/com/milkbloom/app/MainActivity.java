@@ -1,8 +1,10 @@
 package com.milkbloom.app;
 
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Window;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
 import androidx.core.graphics.Insets;
@@ -15,16 +17,24 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        int warmCream = Color.parseColor("#FDF8F4");
+
+        // Classic boxed layout: solid black notification/status bar at top,
+        // solid black navigation bar at bottom, white system icons on both.
         EdgeToEdge.enable(
             this,
-            SystemBarStyle.light(warmCream, warmCream),
-            SystemBarStyle.light(warmCream, warmCream)
+            SystemBarStyle.dark(Color.BLACK),
+            SystemBarStyle.dark(Color.BLACK)
         );
+
+        Window window = getWindow();
+        if (window != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.setStatusBarColor(Color.BLACK);
+            window.setNavigationBarColor(Color.BLACK);
+        }
 
         View root = findViewById(android.R.id.content);
         if (root != null) {
-            root.setBackgroundColor(warmCream);
+            root.setBackgroundColor(Color.BLACK);
             ViewCompat.setOnApplyWindowInsetsListener(root, (v, windowInsets) -> {
                 Insets insets = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars()

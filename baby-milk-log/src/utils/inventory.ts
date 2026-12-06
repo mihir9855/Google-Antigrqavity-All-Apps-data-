@@ -23,6 +23,9 @@ export function isDiaperLow(inventory: InventoryState): boolean {
 
 export function isFormulaLow(inventory: InventoryState): boolean {
   if (inventory.formulaTinGrams <= 0) return false;
+  if (inventory.formulaRemainingGrams <= 0 && inventory.formulaPurchases.length === 0) {
+    return false;
+  }
   return getFormulaPercentLeft(inventory) <= inventory.formulaLowPercent;
 }
 

@@ -5,7 +5,7 @@ import {
   Droplets,
   HeartHandshake,
   History,
-  LayoutDashboard,
+  Home,
   Milk,
   Moon,
 } from 'lucide-react';
@@ -91,9 +91,15 @@ import {
   saveSyncConfig,
   saveSyncQueue,
 } from './utils/storage';
-import { checkForAppUpdate, type AppUpdateInfo } from './utils/updateCheck';
+import {
+  applyOtaBundleNow,
+  checkForAppUpdate,
+  downloadAndQueueOtaUpdate,
+  notifyOtaAppReady,
+  type AppUpdateInfo,
+} from './utils/updateCheck';
 
-type PrimaryTab = 'dashboard' | 'nursing' | 'bottle' | 'diaper' | 'sleep' | 'history';
+type PrimaryTab = 'home' | 'nursing' | 'bottle' | 'diaper' | 'sleep' | 'history';
 
 export function App() {
   const [entries, setEntries] = useState<LogEntry[]>(() => loadEntries());
@@ -116,13 +122,14 @@ export function App() {
   );
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  // Dashboard + Insights is the 1st default view!
-  const [activeTab, setActiveTab] = useState<PrimaryTab>('dashboard');
+  // Home (Dashboard + Insights) is the 1st default view!
+  const [activeTab, setActiveTab] = useState<PrimaryTab>('home');
   const [editingEntry, setEditingEntry] = useState<LogEntry | null>(null);
   const [settingsModalTab, setSettingsModalTab] = useState<SettingsTab | null>(null);
   const [showNotificationCenter, setShowNotificationCenter] = useState(false);
   const [showWelcome, setShowWelcome] = useState(true);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [readyOtaBundleId, setReadyOtaBundleId] = useState<string | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -221,12 +228,16 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Quietly check GitHub Release for newer APK version on launch
+  // Confirm OTA bundle booted cleanly & quietly auto-download any newer OTA bundle
   useEffect(() => {
+    void notifyOtaAppReady();
     const timer = window.setTimeout(() => {
-      void checkForAppUpdate().then((info) => {
-        if (info?.hasUpdate) {
-          setUpdateInfo(info);
+      void checkForAppUpdate().then(async (info) => {
+        if (!info?.hasUpdate) return;
+        setUpdateInfo(info);
+        const downloaded = await downloadAndQueueOtaUpdate(info);
+        if (downloaded) {
+          setReadyOtaBundleId(downloaded.bundleId);
         }
       });
     }, 1400);
@@ -695,21 +706,38 @@ export function App() {
         {updateInfo?.hasUpdate && !updateDismissed && (
           <div className="update-banner" role="status">
             <div>
-              <strong>Update ready (v{updateInfo.latestVersion})</strong>
+              <strong>
+                {readyOtaBundleId
+                  ? `Update v${updateInfo.latestVersion} ready!`
+                  : `Update available (v${updateInfo.latestVersion})`}
+              </strong>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Install over current app to keep all logs &amp; sync.
+                {readyOtaBundleId
+                  ? 'Downloaded automatically — tap Apply Now (no APK reinstall needed).'
+                  : 'Install over current app to keep all logs & sync.'}
               </div>
             </div>
             <div className="update-banner-actions">
-              <a
-                href={updateInfo.apkUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-bottle"
-                style={{ width: 'auto', padding: '7px 12px', fontSize: '0.8rem', textDecoration: 'none' }}
-              >
-                Update
-              </a>
+              {readyOtaBundleId ? (
+                <button
+                  type="button"
+                  className="btn btn-bottle"
+                  style={{ width: 'auto', padding: '7px 12px', fontSize: '0.8rem' }}
+                  onClick={() => void applyOtaBundleNow(readyOtaBundleId)}
+                >
+                  Apply Now
+                </button>
+              ) : (
+                <a
+                  href={updateInfo.apkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-bottle"
+                  style={{ width: 'auto', padding: '7px 12px', fontSize: '0.8rem', textDecoration: 'none' }}
+                >
+                  Update
+                </a>
+              )}
               <button
                 type="button"
                 className="mini-btn"
@@ -722,63 +750,7 @@ export function App() {
           </div>
         )}
 
-        {/* Individual Top-Level Tabs: Dashboard/Insights 1st, then Nursing, Bottle, Diaper, Sleep, History */}
-        <nav className="main-tabs-grid" aria-label="Main sections">
-          <button
-            type="button"
-            className={`main-tab-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
-            onClick={() => setActiveTab('dashboard')}
-          >
-            <LayoutDashboard size={17} />
-            <span>Dashboard</span>
-          </button>
-          <button
-            type="button"
-            className={`main-tab-btn ${activeTab === 'nursing' ? 'active' : ''}`}
-            data-kind="nursing"
-            onClick={() => setActiveTab('nursing')}
-          >
-            <HeartHandshake size={17} />
-            <span>Nursing</span>
-          </button>
-          <button
-            type="button"
-            className={`main-tab-btn ${activeTab === 'bottle' ? 'active' : ''}`}
-            data-kind="bottle"
-            onClick={() => setActiveTab('bottle')}
-          >
-            <Milk size={17} />
-            <span>Bottle</span>
-          </button>
-          <button
-            type="button"
-            className={`main-tab-btn ${activeTab === 'diaper' ? 'active' : ''}`}
-            data-kind="diaper"
-            onClick={() => setActiveTab('diaper')}
-          >
-            <Droplets size={17} />
-            <span>Diaper</span>
-          </button>
-          <button
-            type="button"
-            className={`main-tab-btn ${activeTab === 'sleep' ? 'active' : ''}`}
-            data-kind="sleep"
-            onClick={() => setActiveTab('sleep')}
-          >
-            <Moon size={17} />
-            <span>Sleep</span>
-          </button>
-          <button
-            type="button"
-            className={`main-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
-            onClick={() => setActiveTab('history')}
-          >
-            <History size={17} />
-            <span>History</span>
-          </button>
-        </nav>
-
-        {activeTab === 'dashboard' && (
+        {activeTab === 'home' && (
           <DashboardView
             entries={activeEntries}
             profile={profile}
@@ -841,6 +813,64 @@ export function App() {
           />
         )}
       </div>
+
+      {/* Fixed Bottom Tab Bar: Home, Nursing, Bottle, Diaper, Sleep, History */}
+      <nav className="bottom-nav" aria-label="Main sections">
+        <div className="bottom-nav-inner">
+          <button
+            type="button"
+            className={`bottom-tab-btn ${activeTab === 'home' ? 'active' : ''}`}
+            onClick={() => setActiveTab('home')}
+          >
+            <Home size={18} />
+            <span>Home</span>
+          </button>
+          <button
+            type="button"
+            className={`bottom-tab-btn ${activeTab === 'nursing' ? 'active' : ''}`}
+            data-kind="nursing"
+            onClick={() => setActiveTab('nursing')}
+          >
+            <HeartHandshake size={18} />
+            <span>Nursing</span>
+          </button>
+          <button
+            type="button"
+            className={`bottom-tab-btn ${activeTab === 'bottle' ? 'active' : ''}`}
+            data-kind="bottle"
+            onClick={() => setActiveTab('bottle')}
+          >
+            <Milk size={18} />
+            <span>Bottle</span>
+          </button>
+          <button
+            type="button"
+            className={`bottom-tab-btn ${activeTab === 'diaper' ? 'active' : ''}`}
+            data-kind="diaper"
+            onClick={() => setActiveTab('diaper')}
+          >
+            <Droplets size={18} />
+            <span>Diaper</span>
+          </button>
+          <button
+            type="button"
+            className={`bottom-tab-btn ${activeTab === 'sleep' ? 'active' : ''}`}
+            data-kind="sleep"
+            onClick={() => setActiveTab('sleep')}
+          >
+            <Moon size={18} />
+            <span>Sleep</span>
+          </button>
+          <button
+            type="button"
+            className={`bottom-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
+            onClick={() => setActiveTab('history')}
+          >
+            <History size={18} />
+            <span>History</span>
+          </button>
+        </div>
+      </nav>
 
       {editingEntry && (
         <EditEntryModal

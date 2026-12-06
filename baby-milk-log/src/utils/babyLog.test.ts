@@ -45,7 +45,7 @@ import {
   getLastFeedInfo,
   getSummaryForDate,
 } from './stats';
-import { parseReleaseUpdateInfo } from './updateCheck';
+import { parseReleaseUpdateInfo, parseVersionManifest } from './updateCheck';
 
 const sampleProfile: BabyProfile = {
   name: 'Mia',
@@ -278,6 +278,7 @@ describe('Diaper & milk powder stock tracking', () => {
   });
 
   it('deducts milk powder grams and triggers low alert at <= 20%', () => {
+    expect(isFormulaLow(baseInventory)).toBe(false);
     let inv = addFormulaPurchase(baseInventory, 400, true, 'NAN PRO 1', 'Wife');
     expect(getFormulaPercentLeft(inv)).toBe(100);
     expect(isFormulaLow(inv)).toBe(false);
@@ -374,5 +375,18 @@ describe('In-app update checker', () => {
       18
     );
     expect(upToDate.hasUpdate).toBe(false);
+
+    const manifest = parseVersionManifest(
+      {
+        version: '1.0.19',
+        build: 19,
+        zipUrl: 'https://example.com/milkbloom-web.zip',
+        apkUrl: 'https://example.com/MilkBloom.apk',
+      },
+      '1.0.18',
+      18
+    );
+    expect(manifest.hasUpdate).toBe(true);
+    expect(manifest.zipUrl).toBe('https://example.com/milkbloom-web.zip');
   });
 });

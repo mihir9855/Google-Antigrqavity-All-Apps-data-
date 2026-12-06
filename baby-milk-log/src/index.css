@@ -106,13 +106,13 @@ button {
 
 .app-shell {
   min-height: 100vh;
-  padding-bottom: 36px;
+  padding-bottom: 84px;
 }
 
 .container {
   max-width: 740px;
   margin: 0 auto;
-  padding: 16px 16px 24px;
+  padding: 14px 16px 20px;
 }
 
 /* Header */
@@ -881,7 +881,7 @@ button {
 
 .toast {
   position: fixed;
-  bottom: 20px;
+  bottom: 76px;
   left: 50%;
   transform: translateX(-50%);
   background: var(--text);
@@ -1102,56 +1102,69 @@ button {
   flex-shrink: 0;
 }
 
-/* Individual Main Navigation Tabs (6 clean tabs: 6 cols desktop, 3x2 mobile) */
-.main-tabs-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
-  margin-bottom: 16px;
+/* Fixed Bottom Navigation Bar (6 individual tabs: Home, Nursing, Bottle, Diaper, Sleep, History) */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 18px rgba(42, 33, 28, 0.08);
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
 }
 
-.main-tab-btn {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 14px;
-  padding: 10px 6px;
+.bottom-nav-inner {
+  max-width: 740px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.bottom-tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 12px;
+  padding: 6px 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  font-size: 0.78rem;
+  gap: 3px;
+  font-size: 0.68rem;
   font-weight: 700;
   color: var(--text-muted);
+  min-width: 0;
   transition: all 0.15s ease;
 }
 
-.main-tab-btn.active {
+.bottom-tab-btn.active {
   background: var(--bg-subtle);
-  border-color: var(--accent);
+  border-color: var(--border);
   color: var(--text);
-  box-shadow: var(--shadow-sm);
 }
 
-.main-tab-btn.active[data-kind='nursing'] {
+.bottom-tab-btn.active[data-kind='nursing'] {
   background: var(--nursing-bg);
   border-color: var(--nursing-border);
   color: var(--nursing);
 }
 
-.main-tab-btn.active[data-kind='bottle'] {
+.bottom-tab-btn.active[data-kind='bottle'] {
   background: var(--bottle-bg);
   border-color: var(--bottle-border);
   color: var(--bottle);
 }
 
-.main-tab-btn.active[data-kind='diaper'] {
+.bottom-tab-btn.active[data-kind='diaper'] {
   background: var(--diaper-bg);
   border-color: var(--diaper-border);
   color: var(--diaper);
 }
 
-.main-tab-btn.active[data-kind='sleep'] {
+.bottom-tab-btn.active[data-kind='sleep'] {
   background: var(--sleep-bg);
   border-color: var(--sleep-border);
   color: var(--sleep);
@@ -1302,9 +1315,6 @@ button {
 }
 
 @media (max-width: 600px) {
-  .main-tabs-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
   .settings-tabs-grid .seg-btn {
     font-size: 0.72rem;
   }

@@ -80,29 +80,38 @@ jobs:
             -PMILKBLOOM_VERSION_CODE=${{ steps.ver.outputs.build_num }} \
             -PMILKBLOOM_VERSION_NAME=${{ steps.ver.outputs.app_ver }}
 
-      - name: Prepare MilkBloom.apk
-        run: cp baby-milk-log/android/app/build/outputs/apk/debug/app-debug.apk MilkBloom.apk
+      - name: Prepare Release Assets (APK, OTA Web Zip, version.json)
+        env:
+          APP_VER: ${{ steps.ver.outputs.app_ver }}
+          BUILD_NUM: ${{ steps.ver.outputs.build_num }}
+        run: |
+          cp baby-milk-log/android/app/build/outputs/apk/debug/app-debug.apk MilkBloom.apk
+          (cd baby-milk-log/dist && zip -r ../../milkbloom-web.zip .)
+          printf '{"version":"%s","build":%s,"apkUrl":"https://github.com/mihir9855/Google-Antigrqavity-All-Apps-data-/releases/download/milkbloom-latest/MilkBloom.apk","zipUrl":"https://github.com/mihir9855/Google-Antigrqavity-All-Apps-data-/releases/download/milkbloom-latest/milkbloom-web.zip"}\n' "$APP_VER" "$BUILD_NUM" > version.json
 
       - name: Upload MilkBloom APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: MilkBloom-debug-apk
-          path: MilkBloom.apk
+          path: |
+            MilkBloom.apk
+            milkbloom-web.zip
+            version.json
           if-no-files-found: error
 
-      - name: Publish Direct APK Download Release
+      - name: Publish Direct APK & OTA Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VER: ${{ steps.ver.outputs.app_ver }}
           BUILD_NUM: ${{ steps.ver.outputs.build_num }}
         run: |
           TITLE="MilkBloom v${APP_VER} (Build ${BUILD_NUM})"
-          NOTES=$(printf 'Direct APK download for MilkBloom (Baby Feeding & Care Log).\n\n{"version":"%s","build":%s}' "$APP_VER" "$BUILD_NUM")
+          NOTES=$(printf 'Direct APK & OTA Live Update for MilkBloom.\n\n{"version":"%s","build":%s}' "$APP_VER" "$BUILD_NUM")
           if gh release view milkbloom-latest >/dev/null 2>&1; then
-            gh release upload milkbloom-latest MilkBloom.apk --clobber
+            gh release upload milkbloom-latest MilkBloom.apk milkbloom-web.zip version.json --clobber
             gh release edit milkbloom-latest --title "$TITLE" --notes "$NOTES"
           else
-            gh release create milkbloom-latest MilkBloom.apk \
+            gh release create milkbloom-latest MilkBloom.apk milkbloom-web.zip version.json \
               --title "$TITLE" \
               --notes "$NOTES"
           fi

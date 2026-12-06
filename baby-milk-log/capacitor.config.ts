@@ -7,6 +7,12 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
   },
+  plugins: {
+    CapacitorUpdater: {
+      autoUpdate: 'off',
+      builtinMinimum: false,
+    },
+  },
 };
 
 export default config;
