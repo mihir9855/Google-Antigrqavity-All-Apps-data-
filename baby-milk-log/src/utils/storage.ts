@@ -24,6 +24,7 @@ const KEYS = {
   inventory: 'milkbloom_inventory_v1',
   notifications: 'milkbloom_notifications_v1',
   vaccinations: 'milkbloom_vaccinations_v1',
+  autoUpdate: 'milkbloom_auto_update_v1',
 } as const;
 
 export const DEFAULT_PROFILE: BabyProfile = {
@@ -197,6 +198,14 @@ export function loadVaccinations(): VaccinationMap {
 
 export function saveVaccinations(map: VaccinationMap): void {
   safeWrite(KEYS.vaccinations, map);
+}
+
+export function loadAutoUpdate(): boolean {
+  return safeRead<boolean>(KEYS.autoUpdate, true);
+}
+
+export function saveAutoUpdate(enabled: boolean): void {
+  safeWrite(KEYS.autoUpdate, enabled);
 }
 
 export function createId(): string {

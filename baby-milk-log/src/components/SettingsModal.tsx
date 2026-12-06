@@ -57,7 +57,7 @@ import {
   type AppUpdateInfo,
 } from '../utils/updateCheck';
 
-export type SettingsTab = 'profile' | 'stock' | 'sync' | 'admin' | 'data';
+export type SettingsTab = 'profile' | 'stock' | 'sync' | 'admin' | 'data' | 'update';
 
 interface SettingsModalProps {
   initialTab?: SettingsTab;
@@ -69,6 +69,8 @@ interface SettingsModalProps {
   syncConfig: FamilySyncConfig;
   syncStatus: SyncStatus;
   syncError: string | null;
+  autoUpdateEnabled: boolean;
+  onToggleAutoUpdate: (enabled: boolean) => void;
   onUpdateProfile: (next: BabyProfile) => void;
   onUpdateDeviceIdentity: (next: DeviceIdentity) => void;
   onUpdateAdminConfig: (next: AdminConfig) => void;
@@ -98,6 +100,8 @@ export function SettingsModal({
   syncConfig,
   syncStatus,
   syncError,
+  autoUpdateEnabled,
+  onToggleAutoUpdate,
   onUpdateProfile,
   onUpdateDeviceIdentity,
   onUpdateAdminConfig,
@@ -313,7 +317,8 @@ export function SettingsModal({
               { id: 'stock', label: 'Stock' },
               { id: 'sync', label: 'Sync' },
               { id: 'admin', label: 'Admin' },
-              { id: 'data', label: 'PDF & Data' },
+              { id: 'data', label: 'Data' },
+              { id: 'update', label: 'Update' },
             ] as { id: SettingsTab; label: string }[]
           ).map((t) => (
             <button
@@ -1102,12 +1107,93 @@ export function SettingsModal({
               </div>
             </div>
 
+            {adminConfig.isAdmin && (
+              <>
+                <div className="divider" />
+                <div>
+                  <div className="field-label">Fresh Start (Delete All Local Logs &amp; Profile)</div>
+                  {!confirmClear ? (
+                    <button
+                      type="button"
+                      className="btn btn-danger-outline"
+                      style={{ width: '100%' }}
+                      onClick={() => setConfirmClear(true)}
+                    >
+                      <Trash2 size={16} />
+                      Delete All Data &amp; Reset App
+                    </button>
+                  ) : (
+                    <div className="timer-controls">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setConfirmClear(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        style={{ background: 'var(--danger)', color: '#fff' }}
+                        onClick={() => {
+                          onClearAll();
+                          setConfirmClear(false);
+                          onClose();
+                        }}
+                      >
+                        Confirm Delete Everything
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {tab === 'update' && (
+          <div className="form-stack">
+            <div className="alert-banner info">
+              <RefreshCw size={16} />
+              <span>
+                Installed: <strong>v{APP_VERSION}</strong> (Build {APP_BUILD})
+              </span>
+            </div>
+
+            <div>
+              <div className="field-label">Auto-Update (OTA)</div>
+              <div className="segmented segmented-2">
+                <button
+                  type="button"
+                  className={`seg-btn ${autoUpdateEnabled ? 'active' : ''}`}
+                  onClick={() => {
+                    onToggleAutoUpdate(true);
+                    onNotify('Auto-Update turned ON');
+                  }}
+                >
+                  Auto-Update ON
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${!autoUpdateEnabled ? 'active' : ''}`}
+                  onClick={() => {
+                    onToggleAutoUpdate(false);
+                    onNotify('Auto-Update turned OFF');
+                  }}
+                >
+                  Manual Only
+                </button>
+              </div>
+              <div className="guide-note">
+                When Auto-Update is ON, MilkBloom automatically checks and downloads new updates on
+                launch and applies them without reinstalling the APK.
+              </div>
+            </div>
+
             <div className="divider" />
 
             <div>
-              <div className="field-label">
-                App Updates (Installed: v{APP_VERSION} • Build {APP_BUILD})
-              </div>
+              <div className="field-label">Check Now</div>
               <div className="timer-controls">
                 <button
                   type="button"
@@ -1159,53 +1245,16 @@ export function SettingsModal({
                       style={{ textDecoration: 'none' }}
                     >
                       <Download size={16} />
-                      Update v{manualUpdateResult.latestVersion}
+                      Download v{manualUpdateResult.latestVersion}
                     </a>
                   ))}
               </div>
-            </div>
-
-            {adminConfig.isAdmin && (
-              <>
-                <div className="divider" />
-                <div>
-                  <div className="field-label">Fresh Start (Delete All Local Logs &amp; Profile)</div>
-                  {!confirmClear ? (
-                    <button
-                      type="button"
-                      className="btn btn-danger-outline"
-                      style={{ width: '100%' }}
-                      onClick={() => setConfirmClear(true)}
-                    >
-                      <Trash2 size={16} />
-                      Delete All Data &amp; Reset App
-                    </button>
-                  ) : (
-                    <div className="timer-controls">
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => setConfirmClear(false)}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        style={{ background: 'var(--danger)', color: '#fff' }}
-                        onClick={() => {
-                          onClearAll();
-                          setConfirmClear(false);
-                          onClose();
-                        }}
-                      >
-                        Confirm Delete Everything
-                      </button>
-                    </div>
-                  )}
+              {manualUpdateResult && !manualUpdateResult.hasUpdate && (
+                <div className="guide-note" style={{ color: 'var(--diaper)', fontWeight: 700 }}>
+                  You are on the latest version (v{manualUpdateResult.latestVersion}).
                 </div>
-              </>
-            )}
+              )}
+            </div>
           </div>
         )}
       </div>

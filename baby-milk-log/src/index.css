@@ -1228,10 +1228,10 @@ button {
   background: var(--surface-hover);
 }
 
-/* Settings 5-tab Grid */
+/* Settings 6-tab Grid (2 rows of 3) */
 .settings-tabs-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   background: var(--bg-subtle);
   padding: 4px;

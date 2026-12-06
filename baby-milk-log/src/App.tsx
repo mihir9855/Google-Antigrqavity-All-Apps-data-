@@ -81,6 +81,7 @@ import {
   DEFAULT_SLEEP_TIMER,
   DEFAULT_SYNC_CONFIG,
   loadAdminConfig,
+  loadAutoUpdate,
   loadDeviceIdentity,
   loadEntries,
   loadInventory,
@@ -92,6 +93,7 @@ import {
   loadSyncQueue,
   loadVaccinations,
   saveAdminConfig,
+  saveAutoUpdate,
   saveDeviceIdentity,
   saveEntries,
   saveInventory,
@@ -144,6 +146,7 @@ export function App() {
   const [showWelcome, setShowWelcome] = useState(true);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [readyOtaBundleId, setReadyOtaBundleId] = useState<string | null>(null);
+  const [autoUpdateEnabled, setAutoUpdateEnabled] = useState<boolean>(() => loadAutoUpdate());
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -245,6 +248,7 @@ export function App() {
   // Confirm OTA bundle booted cleanly & quietly auto-download any newer OTA bundle
   useEffect(() => {
     void notifyOtaAppReady();
+    if (!autoUpdateEnabled) return;
     const timer = window.setTimeout(() => {
       void checkForAppUpdate().then(async (info) => {
         if (!info?.hasUpdate) return;
@@ -256,7 +260,11 @@ export function App() {
       });
     }, 1400);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [autoUpdateEnabled]);
+
+  useEffect(() => {
+    saveAutoUpdate(autoUpdateEnabled);
+  }, [autoUpdateEnabled]);
 
   // Keep scheduled next-feed notification synced with last feed & baby age
   useEffect(() => {
@@ -1111,6 +1119,8 @@ export function App() {
           syncConfig={syncConfig}
           syncStatus={syncStatus}
           syncError={syncError}
+          autoUpdateEnabled={autoUpdateEnabled}
+          onToggleAutoUpdate={setAutoUpdateEnabled}
           onUpdateProfile={handleUpdateProfile}
           onUpdateDeviceIdentity={setDeviceIdentity}
           onUpdateAdminConfig={setAdminConfig}
