@@ -8,11 +8,17 @@ export type BottleMilkType = 'breast_milk' | 'formula';
 
 export type DiaperKind = 'wet' | 'dirty' | 'both';
 
+export type ParentRole = 'husband' | 'wife';
+
 export interface BaseLogEntry {
   id: string;
   type: LogType;
   timestamp: string; // ISO 8601
   notes?: string;
+  createdBy?: string; // e.g., "Husband" / "Wife" / custom parent name
+  createdByRole?: ParentRole;
+  updatedAt?: string; // ISO 8601
+  deletedAt?: string; // ISO 8601 tombstone for reliable multi-device sync
 }
 
 export interface NursingEntry extends BaseLogEntry {
@@ -52,6 +58,8 @@ export type FormulaStageId =
 
 export type BabyGender = 'girl' | 'boy' | 'unspecified';
 
+export type ReminderMode = 'auto' | 'manual';
+
 export interface BabyProfile {
   name: string;
   gender: BabyGender;
@@ -59,8 +67,56 @@ export interface BabyProfile {
   weightKg: string; // numeric string in kg or empty
   ageStage: FormulaStageId;
   unit: VolumeUnit;
+  reminderMode: ReminderMode;
   reminderHours: number;
   nightMode: boolean;
+  updatedAt?: string;
+}
+
+export interface DeviceIdentity {
+  role: ParentRole;
+  parentName: string; // e.g., "Husband" or "Wife"
+}
+
+export interface AdminConfig {
+  isAdmin: boolean;
+  adminPin: string; // optional 4-digit lock
+  updatedAt?: string;
+}
+
+export interface StockPurchase {
+  id: string;
+  timestamp: string;
+  quantity: number; // pieces for diapers, grams for formula
+  note?: string;
+  addedBy?: string;
+}
+
+export interface InventoryState {
+  diaperCount: number;
+  diaperLowThreshold: number; // default 4
+  diaperPurchases: StockPurchase[];
+  formulaRemainingGrams: number;
+  formulaTinGrams: number; // e.g. 400 g
+  formulaLowPercent: number; // default 20%
+  formulaPurchases: StockPurchase[];
+  updatedAt: string;
+}
+
+export type AppNotificationKind =
+  | 'feed_reminder'
+  | 'partner_activity'
+  | 'low_diaper'
+  | 'low_formula'
+  | 'system';
+
+export interface AppNotificationItem {
+  id: string;
+  kind: AppNotificationKind;
+  title: string;
+  body: string;
+  timestamp: string;
+  read: boolean;
 }
 
 export interface ActiveNursingTimer {
@@ -84,10 +140,11 @@ export interface ActiveSleepTimer {
 }
 
 export interface AppDataBackup {
-  version: 1;
+  version: 2 | 1;
   exportedAt: string;
   profile: BabyProfile;
   entries: LogEntry[];
+  inventory?: InventoryState;
 }
 
 export interface FamilySyncConfig {
@@ -101,5 +158,5 @@ export type SyncStatus = 'off' | 'connecting' | 'synced' | 'syncing' | 'offline'
 
 export type SyncOperation =
   | { kind: 'upsert_entry'; entry: LogEntry }
-  | { kind: 'delete_entry'; id: string }
-  | { kind: 'set_profile'; profile: Omit<BabyProfile, 'nightMode'> };
+  | { kind: 'set_profile'; profile: Omit<BabyProfile, 'nightMode'> }
+  | { kind: 'set_inventory'; inventory: InventoryState };

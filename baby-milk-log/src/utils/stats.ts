@@ -33,6 +33,7 @@ export function getSummaryForDate(entries: LogEntry[], dateKey: string): DailySu
   };
 
   for (const entry of entries) {
+    if (entry.deletedAt) continue;
     if (getLocalDateKey(entry.timestamp) !== dateKey) continue;
 
     switch (entry.type) {
@@ -74,7 +75,10 @@ export interface LastFeedInfo {
 
 export function getLastFeedInfo(entries: LogEntry[]): LastFeedInfo {
   const feeds = entries
-    .filter((e): e is NursingEntry | BottleEntry => e.type === 'nursing' || e.type === 'bottle')
+    .filter(
+      (e): e is NursingEntry | BottleEntry =>
+        !e.deletedAt && (e.type === 'nursing' || e.type === 'bottle')
+    )
     .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
   const lastNursing = feeds.find((e): e is NursingEntry => e.type === 'nursing');
@@ -127,7 +131,10 @@ export function getDailyTrends(entries: LogEntry[], days = 7, now = new Date()):
 
 export function getAverageFeedIntervalMinutes(entries: LogEntry[]): number | null {
   const feeds = entries
-    .filter((e): e is NursingEntry | BottleEntry => e.type === 'nursing' || e.type === 'bottle')
+    .filter(
+      (e): e is NursingEntry | BottleEntry =>
+        !e.deletedAt && (e.type === 'nursing' || e.type === 'bottle')
+    )
     .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
   if (feeds.length < 2) return null;

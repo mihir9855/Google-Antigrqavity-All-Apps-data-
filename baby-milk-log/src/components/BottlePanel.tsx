@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Check, ChevronDown, ChevronUp } from 'lucide-react';
-import type { BabyProfile, BottleEntry, BottleMilkType, FormulaStageId } from '../types';
+import { AlertTriangle, BookOpen, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import type {
+  BabyProfile,
+  BottleEntry,
+  BottleMilkType,
+  FormulaStageId,
+  InventoryState,
+} from '../types';
 import {
   combineLocalDateAndTime,
   mlToOz,
@@ -16,13 +22,16 @@ import {
   NAN_PRO_1_CHART,
   NAN_PRO_1_META,
 } from '../utils/formulaGuide';
+import { getFormulaPercentLeft, isFormulaLow } from '../utils/inventory';
 import { createId } from '../utils/storage';
 import { SplitDateTimeFields } from './DateTimeFields';
 
 interface BottlePanelProps {
   profile: BabyProfile;
+  inventory: InventoryState;
   onChangeAgeStage: (stage: FormulaStageId) => void;
   onOpenSettings: () => void;
+  onOpenStock: () => void;
   onSaveEntry: (entry: BottleEntry) => void;
 }
 
@@ -31,8 +40,10 @@ const OZ_PRESETS = [2, 3, 4, 5, 6, 7];
 
 export function BottlePanel({
   profile,
+  inventory,
   onChangeAgeStage,
   onOpenSettings,
+  onOpenStock,
   onSaveEntry,
 }: BottlePanelProps) {
   const unit = profile.unit;
@@ -50,7 +61,18 @@ export function BottlePanel({
   const [showFullChart, setShowFullChart] = useState(false);
   const [dateInput, setDateInput] = useState(() => toLocalDateInputValue());
   const [timeInput, setTimeInput] = useState(() => toLocalTimeInputValue());
+  const [timeManuallyEdited, setTimeManuallyEdited] = useState(false);
   const [notes, setNotes] = useState('');
+
+  // Keep default date/time synced to "now" while user hasn't manually edited time
+  useEffect(() => {
+    if (timeManuallyEdited) return;
+    const id = window.setInterval(() => {
+      setDateInput(toLocalDateInputValue());
+      setTimeInput(toLocalTimeInputValue());
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, [timeManuallyEdited]);
 
   useEffect(() => {
     setAmountInput(String(recommendedAmount));
@@ -94,7 +116,9 @@ export function BottlePanel({
     if (numericAmount <= 0) return;
 
     const amountMl = unit === 'oz' ? ozToMl(numericAmount) : Math.round(numericAmount);
-    const combined = combineLocalDateAndTime(dateInput, timeInput);
+    const combined = timeManuallyEdited
+      ? combineLocalDateAndTime(dateInput, timeInput)
+      : new Date();
     onSaveEntry({
       id: createId(),
       type: 'bottle',
@@ -107,7 +131,11 @@ export function BottlePanel({
     setNotes('');
     setDateInput(toLocalDateInputValue());
     setTimeInput(toLocalTimeInputValue());
+    setTimeManuallyEdited(false);
   };
+
+  const formulaPct = getFormulaPercentLeft(inventory);
+  const formulaLow = isFormulaLow(inventory);
 
   return (
     <div className="card">
@@ -346,12 +374,42 @@ export function BottlePanel({
           )}
         </div>
 
+        {milkType === 'formula' && inventory.formulaTinGrams > 0 && (
+          <div className={`alert-banner ${formulaLow ? 'danger' : 'info'}`}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }}>
+              {formulaLow && <AlertTriangle size={16} />}
+              <span>
+                Milk Powder Stock:{' '}
+                <strong>
+                  {Math.round(inventory.formulaRemainingGrams)} g / {inventory.formulaTinGrams} g (
+                  {formulaPct}%)
+                </strong>
+                {formulaLow ? ' — Low! Time to buy milk powder.' : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="text-link-btn"
+              style={{ padding: 0, fontSize: '0.78rem' }}
+              onClick={onOpenStock}
+            >
+              Restock
+            </button>
+          </div>
+        )}
+
         <SplitDateTimeFields
           idPrefix="bottle"
           dateValue={dateInput}
           timeValue={timeInput}
-          onDateChange={setDateInput}
-          onTimeChange={setTimeInput}
+          onDateChange={(d) => {
+            setDateInput(d);
+            setTimeManuallyEdited(true);
+          }}
+          onTimeChange={(t) => {
+            setTimeInput(t);
+            setTimeManuallyEdited(true);
+          }}
         />
 
         <div>

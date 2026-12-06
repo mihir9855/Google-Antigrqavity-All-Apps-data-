@@ -1,28 +1,32 @@
-import { Baby, ChevronDown, Cloud, CloudOff, Moon, Settings, Sun } from 'lucide-react';
-import type { BabyProfile, SyncStatus } from '../types';
+import { Baby, Bell, ChevronDown, Settings, ShieldCheck } from 'lucide-react';
+import type { AdminConfig, BabyProfile, DeviceIdentity, SyncStatus } from '../types';
 import { formatBabyAge } from '../utils/format';
 import { formatGenderLabel, getFormulaStageGuide } from '../utils/formulaGuide';
 
 interface HeaderProps {
   profile: BabyProfile;
+  deviceIdentity: DeviceIdentity;
+  adminConfig: AdminConfig;
   syncStatus: SyncStatus;
-  onToggleNightMode: () => void;
-  onOpenSync: () => void;
+  unreadNotifications: number;
+  onOpenNotifications: () => void;
   onOpenSettings: () => void;
 }
 
 export function Header({
   profile,
+  deviceIdentity,
+  adminConfig,
   syncStatus,
-  onToggleNightMode,
-  onOpenSync,
+  unreadNotifications,
+  onOpenNotifications,
   onOpenSettings,
 }: HeaderProps) {
   const ageText = formatBabyAge(profile.birthDate) || getFormulaStageGuide(profile.ageStage).shortLabel;
   const genderText = formatGenderLabel(profile.gender);
   const displayName = profile.name.trim() || 'Set Baby Profile';
 
-  const syncLabel =
+  const syncText =
     syncStatus === 'synced'
       ? 'Synced'
       : syncStatus === 'syncing' || syncStatus === 'connecting'
@@ -30,22 +34,33 @@ export function Header({
         : syncStatus === 'offline'
           ? 'Offline'
           : syncStatus === 'error'
-            ? 'Sync Err'
-            : 'Sync';
+            ? 'Sync Error'
+            : 'Local';
 
   return (
     <header className="top-header">
       <div className="brand-group">
         <div className="brand-icon" aria-hidden="true">
-          <Baby size={24} />
+          <Baby size={22} />
         </div>
-        <div>
-          <h1 className="brand-title">MilkBloom</h1>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <h1 className="brand-title">MilkBloom</h1>
+            {adminConfig.isAdmin && (
+              <span className="mini-role-pill admin" title="Admin Mode active">
+                <ShieldCheck size={11} />
+                Admin
+              </span>
+            )}
+            <span className={`mini-role-pill ${syncStatus}`}>
+              {deviceIdentity.parentName} • {syncText}
+            </span>
+          </div>
           <button
             type="button"
             className="age-pill-btn"
             onClick={onOpenSettings}
-            title="Change baby name, boy/girl, birth date, or weight"
+            title="Open Settings"
           >
             <span>
               {displayName}
@@ -59,34 +74,23 @@ export function Header({
       <div className="header-actions">
         <button
           type="button"
-          className={`sync-pill ${syncStatus}`}
-          onClick={onOpenSync}
-          title="Family Sync (Husband & Wife Phones)"
-          aria-label="Family Sync"
+          className="icon-btn notif-btn"
+          onClick={onOpenNotifications}
+          title="Notification Center"
+          aria-label="Notification Center"
         >
-          {syncStatus === 'offline' || syncStatus === 'error' ? (
-            <CloudOff size={15} />
-          ) : (
-            <Cloud size={15} />
+          <Bell size={18} />
+          {unreadNotifications > 0 && (
+            <span className="notif-badge">{unreadNotifications > 9 ? '9+' : unreadNotifications}</span>
           )}
-          <span>{syncLabel}</span>
         </button>
 
         <button
           type="button"
           className="icon-btn"
-          onClick={onToggleNightMode}
-          title={profile.nightMode ? 'Switch to Day Mode' : 'Switch to Night-Feed Mode'}
-          aria-label={profile.nightMode ? 'Switch to Day Mode' : 'Switch to Night-Feed Mode'}
-        >
-          {profile.nightMode ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
           onClick={onOpenSettings}
-          title="Settings & Export"
-          aria-label="Settings & Export"
+          title="All Settings"
+          aria-label="All Settings"
         >
           <Settings size={18} />
         </button>

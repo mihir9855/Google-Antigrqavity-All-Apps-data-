@@ -1,6 +1,12 @@
-import { useState } from 'react';
-import { Check, Pause, Play, RotateCcw } from 'lucide-react';
-import type { ActiveSleepTimer, DiaperEntry, DiaperKind, SleepEntry } from '../types';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, Check, Pause, Play, Plus, RotateCcw } from 'lucide-react';
+import type {
+  ActiveSleepTimer,
+  DiaperEntry,
+  DiaperKind,
+  InventoryState,
+  SleepEntry,
+} from '../types';
 import {
   combineLocalDateAndTime,
   computeSleepRange,
@@ -10,22 +16,49 @@ import {
   toLocalDateInputValue,
   toLocalTimeInputValue,
 } from '../utils/format';
+import { isDiaperLow } from '../utils/inventory';
 import { createId } from '../utils/storage';
 import { SplitDateTimeFields } from './DateTimeFields';
 
 interface DiaperPanelProps {
+  inventory: InventoryState;
+  canManageStock: boolean;
+  onBuyDiapers: (quantity: number, note: string) => void;
   onSaveEntry: (entry: DiaperEntry) => void;
 }
 
-export function DiaperPanel({ onSaveEntry }: DiaperPanelProps) {
+export function DiaperPanel({
+  inventory,
+  canManageStock,
+  onBuyDiapers,
+  onSaveEntry,
+}: DiaperPanelProps) {
   const [diaperType, setDiaperType] = useState<DiaperKind>('wet');
   const [dateInput, setDateInput] = useState(() => toLocalDateInputValue());
   const [timeInput, setTimeInput] = useState(() => toLocalTimeInputValue());
+  const [timeManuallyEdited, setTimeManuallyEdited] = useState(false);
   const [notes, setNotes] = useState('');
+
+  const [showBuyBox, setShowBuyBox] = useState(false);
+  const [buyQty, setBuyQty] = useState('30');
+  const [buyNote, setBuyNote] = useState('');
+
+  useEffect(() => {
+    if (timeManuallyEdited) return;
+    const id = window.setInterval(() => {
+      setDateInput(toLocalDateInputValue());
+      setTimeInput(toLocalTimeInputValue());
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, [timeManuallyEdited]);
+
+  const diaperLow = isDiaperLow(inventory);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const combined = combineLocalDateAndTime(dateInput, timeInput);
+    const combined = timeManuallyEdited
+      ? combineLocalDateAndTime(dateInput, timeInput)
+      : new Date();
     onSaveEntry({
       id: createId(),
       type: 'diaper',
@@ -36,13 +69,89 @@ export function DiaperPanel({ onSaveEntry }: DiaperPanelProps) {
     setNotes('');
     setDateInput(toLocalDateInputValue());
     setTimeInput(toLocalTimeInputValue());
+    setTimeManuallyEdited(false);
+  };
+
+  const handleBuySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const qty = Math.round(Number(buyQty) || 0);
+    if (qty <= 0) return;
+    onBuyDiapers(qty, buyNote);
+    setBuyNote('');
+    setShowBuyBox(false);
   };
 
   return (
     <div className="card">
       <div className="section-header">
         <h2 className="section-title">Diaper Change</h2>
+        {canManageStock && (
+          <button
+            type="button"
+            className="text-link-btn"
+            onClick={() => setShowBuyBox((v) => !v)}
+          >
+            <Plus size={14} style={{ verticalAlign: '-2px' }} /> Bought Diapers
+          </button>
+        )}
       </div>
+
+      <div
+        className={`alert-banner ${diaperLow ? 'danger' : 'info'}`}
+        style={{ marginBottom: 13 }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }}>
+          {diaperLow && <AlertTriangle size={16} />}
+          <span>
+            Diaper Stock: <strong>{inventory.diaperCount} left</strong>
+            {diaperLow ? ` (≤ ${inventory.diaperLowThreshold} — buy diapers!)` : ''}
+          </span>
+        </div>
+        <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+          Auto -1 per log
+        </span>
+      </div>
+
+      {showBuyBox && canManageStock && (
+        <form
+          onSubmit={handleBuySubmit}
+          className="sync-steps-box form-stack"
+          style={{ marginBottom: 14 }}
+        >
+          <div className="form-row-2">
+            <div>
+              <label className="field-label" htmlFor="buy-diaper-qty">
+                How many bought?
+              </label>
+              <input
+                id="buy-diaper-qty"
+                className="input"
+                type="number"
+                min="1"
+                max="1000"
+                value={buyQty}
+                onChange={(e) => setBuyQty(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="buy-diaper-note">
+                Brand / Size (optional)
+              </label>
+              <input
+                id="buy-diaper-note"
+                className="input"
+                type="text"
+                placeholder="Pampers Size S..."
+                value={buyNote}
+                onChange={(e) => setBuyNote(e.target.value)}
+              />
+            </div>
+          </div>
+          <button type="submit" className="btn btn-diaper">
+            Add +{Number(buyQty) || 0} Diapers to Stock
+          </button>
+        </form>
+      )}
 
       <form className="form-stack" onSubmit={handleSubmit}>
         <div>
@@ -76,8 +185,14 @@ export function DiaperPanel({ onSaveEntry }: DiaperPanelProps) {
           idPrefix="diaper"
           dateValue={dateInput}
           timeValue={timeInput}
-          onDateChange={setDateInput}
-          onTimeChange={setTimeInput}
+          onDateChange={(d) => {
+            setDateInput(d);
+            setTimeManuallyEdited(true);
+          }}
+          onTimeChange={(t) => {
+            setTimeInput(t);
+            setTimeManuallyEdited(true);
+          }}
         />
 
         <div>
@@ -208,7 +323,7 @@ export function SleepPanel({
   return (
     <div className="card">
       <div className="section-header">
-        <h2 className="section-title">Sleep & Naps</h2>
+        <h2 className="section-title">Sleep &amp; Naps</h2>
         <button
           type="button"
           className="text-link-btn"

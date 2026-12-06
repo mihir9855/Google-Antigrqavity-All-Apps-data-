@@ -1,8 +1,12 @@
 import type {
   ActiveNursingTimer,
   ActiveSleepTimer,
+  AdminConfig,
+  AppNotificationItem,
   BabyProfile,
+  DeviceIdentity,
   FamilySyncConfig,
+  InventoryState,
   LogEntry,
   SyncOperation,
 } from '../types';
@@ -14,6 +18,10 @@ const KEYS = {
   sleepTimer: 'milkbloom_sleep_timer_v1',
   syncConfig: 'milkbloom_sync_config_v1',
   syncQueue: 'milkbloom_sync_queue_v1',
+  deviceIdentity: 'milkbloom_device_identity_v1',
+  adminConfig: 'milkbloom_admin_config_v1',
+  inventory: 'milkbloom_inventory_v1',
+  notifications: 'milkbloom_notifications_v1',
 } as const;
 
 export const DEFAULT_PROFILE: BabyProfile = {
@@ -23,8 +31,30 @@ export const DEFAULT_PROFILE: BabyProfile = {
   weightKg: '',
   ageStage: 'month_2',
   unit: 'ml',
-  reminderHours: 3,
+  reminderMode: 'auto',
+  reminderHours: 3.5,
   nightMode: false,
+};
+
+export const DEFAULT_DEVICE_IDENTITY: DeviceIdentity = {
+  role: 'husband',
+  parentName: 'Husband',
+};
+
+export const DEFAULT_ADMIN_CONFIG: AdminConfig = {
+  isAdmin: true,
+  adminPin: '',
+};
+
+export const DEFAULT_INVENTORY: InventoryState = {
+  diaperCount: 0,
+  diaperLowThreshold: 4,
+  diaperPurchases: [],
+  formulaRemainingGrams: 0,
+  formulaTinGrams: 400,
+  formulaLowPercent: 20,
+  formulaPurchases: [],
+  updatedAt: '',
 };
 
 export const DEFAULT_NURSING_TIMER: ActiveNursingTimer = {
@@ -87,6 +117,42 @@ export function loadProfile(): BabyProfile {
 
 export function saveProfile(profile: BabyProfile): void {
   safeWrite(KEYS.profile, profile);
+}
+
+export function loadDeviceIdentity(): DeviceIdentity {
+  return {
+    ...DEFAULT_DEVICE_IDENTITY,
+    ...safeRead<Partial<DeviceIdentity>>(KEYS.deviceIdentity, {}),
+  };
+}
+
+export function saveDeviceIdentity(identity: DeviceIdentity): void {
+  safeWrite(KEYS.deviceIdentity, identity);
+}
+
+export function loadAdminConfig(): AdminConfig {
+  return { ...DEFAULT_ADMIN_CONFIG, ...safeRead<Partial<AdminConfig>>(KEYS.adminConfig, {}) };
+}
+
+export function saveAdminConfig(config: AdminConfig): void {
+  safeWrite(KEYS.adminConfig, config);
+}
+
+export function loadInventory(): InventoryState {
+  return { ...DEFAULT_INVENTORY, ...safeRead<Partial<InventoryState>>(KEYS.inventory, {}) };
+}
+
+export function saveInventory(inventory: InventoryState): void {
+  safeWrite(KEYS.inventory, inventory);
+}
+
+export function loadNotifications(): AppNotificationItem[] {
+  const loaded = safeRead<AppNotificationItem[]>(KEYS.notifications, []);
+  return Array.isArray(loaded) ? loaded : [];
+}
+
+export function saveNotifications(items: AppNotificationItem[]): void {
+  safeWrite(KEYS.notifications, items.slice(0, 60));
 }
 
 export function loadNursingTimer(): ActiveNursingTimer {

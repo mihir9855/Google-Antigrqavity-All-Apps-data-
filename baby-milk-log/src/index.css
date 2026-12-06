@@ -106,13 +106,13 @@ button {
 
 .app-shell {
   min-height: 100vh;
-  padding-bottom: 88px;
+  padding-bottom: 36px;
 }
 
 .container {
-  max-width: 720px;
+  max-width: 740px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 16px 16px 24px;
 }
 
 /* Header */
@@ -1100,6 +1100,214 @@ button {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+
+/* Individual Main Navigation Tabs (6 clean tabs: 6 cols desktop, 3x2 mobile) */
+.main-tabs-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.main-tab-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  transition: all 0.15s ease;
+}
+
+.main-tab-btn.active {
+  background: var(--bg-subtle);
+  border-color: var(--accent);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.main-tab-btn.active[data-kind='nursing'] {
+  background: var(--nursing-bg);
+  border-color: var(--nursing-border);
+  color: var(--nursing);
+}
+
+.main-tab-btn.active[data-kind='bottle'] {
+  background: var(--bottle-bg);
+  border-color: var(--bottle-border);
+  color: var(--bottle);
+}
+
+.main-tab-btn.active[data-kind='diaper'] {
+  background: var(--diaper-bg);
+  border-color: var(--diaper-border);
+  color: var(--diaper);
+}
+
+.main-tab-btn.active[data-kind='sleep'] {
+  background: var(--sleep-bg);
+  border-color: var(--sleep-border);
+  color: var(--sleep);
+}
+
+/* Header Pills & Notification Badge */
+.mini-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.mini-role-pill.admin {
+  background: var(--sleep-bg);
+  border-color: var(--sleep-border);
+  color: var(--sleep);
+}
+
+.mini-role-pill.synced {
+  background: var(--diaper-bg);
+  border-color: var(--diaper-border);
+  color: var(--diaper);
+}
+
+.mini-role-pill.error,
+.mini-role-pill.offline {
+  background: var(--nursing-bg);
+  border-color: var(--nursing-border);
+  color: var(--nursing);
+}
+
+.notif-btn {
+  position: relative;
+}
+
+.notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.unread-notif {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+/* Settings 5-tab Grid */
+.settings-tabs-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  background: var(--bg-subtle);
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.settings-tabs-grid .seg-btn {
+  padding: 8px 4px;
+  font-size: 0.78rem;
+}
+
+/* Banners & Stock Alerts */
+.alert-banner {
+  width: 100%;
+  text-align: left;
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.alert-banner.danger {
+  background: var(--nursing-bg);
+  border-color: var(--nursing-border);
+  color: var(--danger);
+}
+
+.alert-banner.warning {
+  background: var(--nursing-bg);
+  border-color: var(--nursing-border);
+  color: var(--nursing);
+}
+
+.alert-banner.info {
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.tile-danger {
+  border-color: var(--danger);
+  background: var(--nursing-bg);
+}
+
+.added-by-pill {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+/* Combined 7-Day Mini Bars */
+.mini-bar-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 44px;
+}
+
+.mini-bar-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.mini-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  min-width: 2px;
+}
+
+@media (max-width: 600px) {
+  .main-tabs-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .settings-tabs-grid .seg-btn {
+    font-size: 0.72rem;
+  }
 }
 
 .guide-summary {

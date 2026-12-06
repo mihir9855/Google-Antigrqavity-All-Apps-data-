@@ -1,15 +1,12 @@
-import type { BabyProfile, FamilySyncConfig, LogEntry, SyncOperation } from '../types';
+import type { BabyProfile, FamilySyncConfig, InventoryState, LogEntry, SyncOperation } from '../types';
 
 export interface RemoteFamilyPayload {
   entries?: Record<string, LogEntry> | null;
   profile?: Partial<Omit<BabyProfile, 'nightMode'>> | null;
+  inventory?: InventoryState | null;
   updatedAt?: string;
 }
 
-/**
- * Extracts and normalizes a Firebase Realtime Database URL from either a plain URL
- * or a pasted firebaseConfig snippet.
- */
 export function normalizeDatabaseUrl(rawInput: string): string {
   const trimmed = rawInput.trim();
   if (!trimmed) return '';
@@ -42,7 +39,6 @@ export async function deriveRoomKey(familyCode: string, pin: string): Promise<st
     return `room_${hex.slice(0, 24)}`;
   }
 
-  // Fallback for environments without SubtleCrypto
   let hash = 5381;
   for (let i = 0; i < secret.length; i++) {
     hash = (hash * 33) ^ secret.charCodeAt(i);
@@ -79,33 +75,57 @@ export function parseInviteCode(raw: string): Partial<FamilySyncConfig> | null {
   }
 }
 
+function entryRevisionMs(entry: LogEntry): number {
+  const t = entry.deletedAt ?? entry.updatedAt ?? entry.timestamp;
+  const ms = new Date(t).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+export function getActiveEntries(entries: LogEntry[]): LogEntry[] {
+  return entries.filter((e) => !e.deletedAt);
+}
+
+/**
+ * Merges local entries, remote entries, and pending local upserts using
+ * per-entry revision timestamps & deletion tombstones so deletes and edits
+ * propagate cleanly across Husband & Wife phones.
+ */
 export function mergeEntries(
   localEntries: LogEntry[],
   remoteMap: Record<string, LogEntry> | null | undefined,
   pendingUpserts: Map<string, LogEntry>,
-  pendingDeletes: Set<string>
+  pendingDeletes: Set<string> = new Set()
 ): LogEntry[] {
   const byId = new Map<string, LogEntry>();
 
-  if (remoteMap && typeof remoteMap === 'object') {
-    for (const [id, entry] of Object.entries(remoteMap)) {
-      if (entry && typeof entry.id === 'string' && typeof entry.timestamp === 'string') {
-        if (!pendingDeletes.has(id)) {
-          byId.set(id, entry);
-        }
-      }
-    }
-  }
-
   for (const entry of localEntries) {
-    if (!pendingDeletes.has(entry.id) && !byId.has(entry.id)) {
+    if (entry && typeof entry.id === 'string') {
       byId.set(entry.id, entry);
     }
   }
 
-  for (const [id, entry] of pendingUpserts.entries()) {
-    if (!pendingDeletes.has(id)) {
-      byId.set(id, entry);
+  if (remoteMap && typeof remoteMap === 'object') {
+    for (const [id, remoteEntry] of Object.entries(remoteMap)) {
+      if (!remoteEntry || typeof remoteEntry.id !== 'string' || typeof remoteEntry.timestamp !== 'string') {
+        continue;
+      }
+      if (pendingDeletes.has(id)) continue;
+
+      const existing = byId.get(id);
+      if (!existing || entryRevisionMs(remoteEntry) >= entryRevisionMs(existing)) {
+        byId.set(id, remoteEntry);
+      }
+    }
+  }
+
+  for (const [id, pendingEntry] of pendingUpserts.entries()) {
+    byId.set(id, pendingEntry);
+  }
+
+  for (const deletedId of pendingDeletes) {
+    const existing = byId.get(deletedId);
+    if (existing && !existing.deletedAt) {
+      byId.set(deletedId, { ...existing, deletedAt: new Date().toISOString() });
     }
   }
 
@@ -127,12 +147,25 @@ export async function fetchFamilyRoom(
   baseUrl: string,
   roomKey: string
 ): Promise<RemoteFamilyPayload | null> {
-  const res = await fetch(`${baseUrl}/families/${roomKey}.json`);
+  const res = await fetch(`${baseUrl}/families/${roomKey}.json`, {
+    cache: 'no-store',
+  });
   if (!res.ok) {
-    throw new Error(`Firebase error (${res.status})`);
+    throw new Error(`Firebase error (${res.status}). Check Realtime Database Rules.`);
   }
   const data = (await res.json()) as RemoteFamilyPayload | null;
   return data;
+}
+
+export async function testFamilyRoomWrite(baseUrl: string, roomKey: string): Promise<void> {
+  const res = await fetch(`${baseUrl}/families/${roomKey}/ping.json`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(new Date().toISOString()),
+  });
+  if (!res.ok) {
+    throw new Error(`Firebase write blocked (${res.status}). Publish Realtime Database Rules.`);
+  }
 }
 
 export async function pushSyncOperation(
@@ -151,14 +184,6 @@ export async function pushSyncOperation(
     return;
   }
 
-  if (op.kind === 'delete_entry') {
-    const res = await fetch(`${root}/entries/${encodeURIComponent(op.id)}.json`, {
-      method: 'DELETE',
-    });
-    if (!res.ok) throw new Error(`Sync delete failed (${res.status})`);
-    return;
-  }
-
   if (op.kind === 'set_profile') {
     const res = await fetch(`${root}/profile.json`, {
       method: 'PUT',
@@ -166,6 +191,16 @@ export async function pushSyncOperation(
       body: JSON.stringify(op.profile),
     });
     if (!res.ok) throw new Error(`Profile sync failed (${res.status})`);
+    return;
+  }
+
+  if (op.kind === 'set_inventory') {
+    const res = await fetch(`${root}/inventory.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(op.inventory),
+    });
+    if (!res.ok) throw new Error(`Stock sync failed (${res.status})`);
   }
 }
 
@@ -173,7 +208,8 @@ export async function pushWholeRoomSnapshot(
   baseUrl: string,
   roomKey: string,
   entries: LogEntry[],
-  profile: BabyProfile
+  profile: BabyProfile,
+  inventory?: InventoryState
 ): Promise<void> {
   const entriesObj: Record<string, LogEntry> = {};
   for (const entry of entries) {
@@ -183,6 +219,7 @@ export async function pushWholeRoomSnapshot(
   const payload: RemoteFamilyPayload = {
     entries: entriesObj,
     profile: sharedProfile,
+    inventory: inventory ?? null,
     updatedAt: new Date().toISOString(),
   };
 
@@ -192,13 +229,14 @@ export async function pushWholeRoomSnapshot(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    throw new Error(`Initial sync failed (${res.status})`);
+    throw new Error(`Initial sync failed (${res.status}). Check Firebase Rules.`);
   }
 }
 
 export function subscribeFamilyRoom(
   baseUrl: string,
   roomKey: string,
+  initialEntries: Record<string, LogEntry>,
   onPayload: (payload: RemoteFamilyPayload) => void,
   onError: () => void
 ): () => void {
@@ -208,7 +246,11 @@ export function subscribeFamilyRoom(
 
   const url = `${baseUrl}/families/${roomKey}.json`;
   const source = new EventSource(url);
-  let snapshot: RemoteFamilyPayload = { entries: {}, profile: null };
+  let snapshot: RemoteFamilyPayload = {
+    entries: { ...initialEntries },
+    profile: null,
+    inventory: null,
+  };
 
   const handlePut = (event: MessageEvent) => {
     try {
@@ -220,6 +262,7 @@ export function subscribeFamilyRoom(
         snapshot = {
           entries: root.entries ?? {},
           profile: root.profile ?? null,
+          inventory: root.inventory ?? null,
         };
         onPayload(snapshot);
         return;
@@ -229,6 +272,15 @@ export function subscribeFamilyRoom(
         snapshot = {
           ...snapshot,
           profile: (msg.data as RemoteFamilyPayload['profile']) ?? null,
+        };
+        onPayload(snapshot);
+        return;
+      }
+
+      if (msg.path === '/inventory') {
+        snapshot = {
+          ...snapshot,
+          inventory: (msg.data as InventoryState | null) ?? null,
         };
         onPayload(snapshot);
         return;
@@ -276,6 +328,12 @@ export function subscribeFamilyRoom(
         snapshot = {
           ...snapshot,
           profile: { ...(snapshot.profile ?? {}), ...msg.data } as RemoteFamilyPayload['profile'],
+        };
+        onPayload(snapshot);
+      } else if (msg.path === '/inventory') {
+        snapshot = {
+          ...snapshot,
+          inventory: { ...(snapshot.inventory ?? {}), ...msg.data } as InventoryState,
         };
         onPayload(snapshot);
       }

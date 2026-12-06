@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
-import type { AppDataBackup, BabyProfile, LogEntry } from '../types';
+import type { AppDataBackup, BabyProfile, InventoryState, LogEntry } from '../types';
 import { formatVolume } from './format';
 
 function escapeCsvCell(value: string | number): string {
@@ -18,13 +18,14 @@ export function entriesToCsv(entries: LogEntry[], profile: BabyProfile): string 
     'Category',
     'Details',
     'Amount / Duration',
+    'Added By',
     'Notes',
     'ISO Timestamp',
   ];
 
-  const sorted = [...entries].sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-  );
+  const sorted = entries
+    .filter((e) => !e.deletedAt)
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
   const rows = sorted.map((entry) => {
     const dt = new Date(entry.timestamp);
@@ -80,6 +81,7 @@ export function entriesToCsv(entries: LogEntry[], profile: BabyProfile): string 
       entry.type,
       details,
       amountOrDuration,
+      entry.createdBy ?? '',
       entry.notes ?? '',
       entry.timestamp,
     ]
@@ -90,28 +92,44 @@ export function entriesToCsv(entries: LogEntry[], profile: BabyProfile): string 
   return [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
 }
 
-export function createJsonBackup(profile: BabyProfile, entries: LogEntry[]): string {
+export function createJsonBackup(
+  profile: BabyProfile,
+  entries: LogEntry[],
+  inventory?: InventoryState
+): string {
   const payload: AppDataBackup = {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     profile,
-    entries,
+    entries: entries.filter((e) => !e.deletedAt),
+    inventory,
   };
   return JSON.stringify(payload, null, 2);
 }
 
-export function parseJsonBackup(raw: string): { profile?: BabyProfile; entries: LogEntry[] } {
+export function parseJsonBackup(raw: string): {
+  profile?: BabyProfile;
+  entries: LogEntry[];
+  inventory?: InventoryState;
+} {
   const parsed = JSON.parse(raw) as Partial<AppDataBackup>;
   if (!parsed || !Array.isArray(parsed.entries)) {
     throw new Error('Invalid backup file: missing entries array.');
   }
   const validEntries = parsed.entries.filter(
     (item): item is LogEntry =>
-      Boolean(item && typeof item.id === 'string' && typeof item.type === 'string' && typeof item.timestamp === 'string')
+      Boolean(
+        item &&
+          typeof item.id === 'string' &&
+          typeof item.type === 'string' &&
+          typeof item.timestamp === 'string' &&
+          !item.deletedAt
+      )
   );
   return {
     profile: parsed.profile,
     entries: validEntries,
+    inventory: parsed.inventory,
   };
 }
 
@@ -127,11 +145,50 @@ export function downloadTextFile(filename: string, content: string, mimeType: st
   URL.revokeObjectURL(url);
 }
 
-/**
- * Saves an export/backup file into the dedicated MilkBloom folder on Android
- * (`Documents/MilkBloom/...`, with fallback to `External/MilkBloom/...`),
- * or triggers a standard browser download on web.
- */
+export function downloadBlobFile(filename: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+async function writeToAndroidMilkBloomFolder(
+  filename: string,
+  data: string,
+  utf8: boolean
+): Promise<{ locationLabel: string }> {
+  const relativePath = `MilkBloom/${filename}`;
+  const writeOpts = utf8 ? { encoding: Encoding.UTF8 } : {};
+
+  try {
+    const perms = await Filesystem.checkPermissions();
+    if (perms.publicStorage !== 'granted') {
+      await Filesystem.requestPermissions();
+    }
+    await Filesystem.writeFile({
+      path: relativePath,
+      data,
+      directory: Directory.Documents,
+      recursive: true,
+      ...writeOpts,
+    });
+    return { locationLabel: `Documents/MilkBloom/${filename}` };
+  } catch {
+    await Filesystem.writeFile({
+      path: relativePath,
+      data,
+      directory: Directory.External,
+      recursive: true,
+      ...writeOpts,
+    });
+    return { locationLabel: `Android/data/com.milkbloom.app/files/MilkBloom/${filename}` };
+  }
+}
+
 export async function saveExportFile(
   filename: string,
   content: string,
@@ -141,30 +198,17 @@ export async function saveExportFile(
     downloadTextFile(filename, content, mimeType);
     return { locationLabel: filename };
   }
+  return writeToAndroidMilkBloomFolder(filename, content, true);
+}
 
-  const relativePath = `MilkBloom/${filename}`;
-
-  try {
-    const perms = await Filesystem.checkPermissions();
-    if (perms.publicStorage !== 'granted') {
-      await Filesystem.requestPermissions();
-    }
-    await Filesystem.writeFile({
-      path: relativePath,
-      data: content,
-      directory: Directory.Documents,
-      encoding: Encoding.UTF8,
-      recursive: true,
-    });
-    return { locationLabel: `Documents/MilkBloom/${filename}` };
-  } catch {
-    await Filesystem.writeFile({
-      path: relativePath,
-      data: content,
-      directory: Directory.External,
-      encoding: Encoding.UTF8,
-      recursive: true,
-    });
-    return { locationLabel: `Android/data/com.milkbloom.app/files/MilkBloom/${filename}` };
+export async function saveBinaryExportFile(
+  filename: string,
+  base64Data: string,
+  blob: Blob
+): Promise<{ locationLabel: string }> {
+  if (!Capacitor.isNativePlatform()) {
+    downloadBlobFile(filename, blob);
+    return { locationLabel: filename };
   }
+  return writeToAndroidMilkBloomFolder(filename, base64Data, false);
 }

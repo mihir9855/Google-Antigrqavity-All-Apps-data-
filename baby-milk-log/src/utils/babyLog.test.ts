@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { BabyProfile, LogEntry } from '../types';
+import type { BabyProfile, InventoryState, LogEntry } from '../types';
 import { createJsonBackup, entriesToCsv, parseJsonBackup } from './export';
 import {
+  getActiveEntries,
   buildInviteCode,
   deriveRoomKey,
   mergeEntries,
   normalizeDatabaseUrl,
   parseInviteCode,
 } from './firebaseSync';
-import { parseReleaseUpdateInfo } from './updateCheck';
 import {
   computeSleepRange,
   formatBabyAge,
@@ -22,17 +22,30 @@ import {
 import {
   calculateScoopsFromMl,
   calculateScoopsFromOz,
+  getEffectiveReminderHours,
   getFormulaStageGuide,
   getPersonalizedFormulaSuggestion,
+  getRecommendedFeedIntervalHours,
   inferStageFromBirthDate,
   NAN_PRO_1_CHART,
 } from './formulaGuide';
+import {
+  addDiaperPurchase,
+  addFormulaPurchase,
+  deductDiaperFromInventory,
+  deductFormulaFromInventory,
+  getBottlePowderGrams,
+  getFormulaPercentLeft,
+  isDiaperLow,
+  isFormulaLow,
+} from './inventory';
 import {
   getAverageFeedIntervalMinutes,
   getDailyTrends,
   getLastFeedInfo,
   getSummaryForDate,
 } from './stats';
+import { parseReleaseUpdateInfo } from './updateCheck';
 
 const sampleProfile: BabyProfile = {
   name: 'Mia',
@@ -41,8 +54,20 @@ const sampleProfile: BabyProfile = {
   weightKg: '',
   ageStage: 'month_2',
   unit: 'ml',
-  reminderHours: 3,
+  reminderMode: 'auto',
+  reminderHours: 3.5,
   nightMode: false,
+};
+
+const baseInventory: InventoryState = {
+  diaperCount: 0,
+  diaperLowThreshold: 4,
+  diaperPurchases: [],
+  formulaRemainingGrams: 0,
+  formulaTinGrams: 400,
+  formulaLowPercent: 20,
+  formulaPurchases: [],
+  updatedAt: '',
 };
 
 describe('format utilities', () => {
@@ -62,7 +87,7 @@ describe('format utilities', () => {
   });
 
   it('formats baby age with both weeks and months', () => {
-    const dec1 = new Date(2026, 11, 1); // Dec 1, 2026
+    const dec1 = new Date(2026, 11, 1);
     expect(formatBabyAge('2026-11-25', dec1)).toBe('6 days old');
     expect(formatBabyAge('2026-11-10', dec1)).toBe('3w old');
     expect(formatBabyAge('2026-10-11', dec1)).toBe('7w 2d (1m 2w) old');
@@ -115,9 +140,19 @@ describe('stats calculations', () => {
     },
   ];
 
-  it('summarizes a day accurately', () => {
+  it('summarizes a day accurately and ignores deleted tombstones', () => {
     const dateKey = getLocalDateKey('2026-11-29T11:00:00.000Z');
-    const summary = getSummaryForDate(entries, dateKey);
+    const withDeleted: LogEntry[] = [
+      ...entries,
+      {
+        id: '5',
+        type: 'diaper',
+        timestamp: '2026-11-29T13:00:00.000Z',
+        diaperType: 'wet',
+        deletedAt: '2026-11-29T13:05:00.000Z',
+      },
+    ];
+    const summary = getSummaryForDate(withDeleted, dateKey);
     expect(summary.feedCount).toBe(2);
     expect(summary.nursingSeconds).toBe(720);
     expect(summary.bottleMl).toBe(120);
@@ -142,7 +177,7 @@ describe('stats calculations', () => {
 });
 
 describe('export and backup', () => {
-  it('exports CSV with proper escaping and roundtrips JSON backup', () => {
+  it('exports CSV with Added By & escaping and roundtrips JSON backup', () => {
     const entries: LogEntry[] = [
       {
         id: 'abc',
@@ -151,6 +186,7 @@ describe('export and backup', () => {
         milkType: 'formula',
         amountMl: 150,
         scoops: 5,
+        createdBy: 'Wife',
         notes: 'Warm, "happy" baby',
       },
       {
@@ -159,25 +195,27 @@ describe('export and backup', () => {
         timestamp: '2026-11-29T06:30:00.000Z',
         endTimestamp: '2026-11-29T07:45:00.000Z',
         durationMinutes: 75,
+        createdBy: 'Husband',
       },
     ];
 
     const csv = entriesToCsv(entries, sampleProfile);
     expect(csv).toContain('Formula (5 scoops)');
     expect(csv).toContain('150 ml');
+    expect(csv).toContain('Wife');
     expect(csv).toContain('"Warm, ""happy"" baby"');
     expect(csv).toContain('75 min');
-    expect(csv).toContain(' - ');
 
-    const json = createJsonBackup(sampleProfile, entries);
+    const json = createJsonBackup(sampleProfile, entries, baseInventory);
     const restored = parseJsonBackup(json);
     expect(restored.entries).toHaveLength(2);
     expect(restored.profile?.name).toBe('Mia');
+    expect(restored.inventory?.diaperLowThreshold).toBe(4);
   });
 });
 
-describe('NAN PRO 1 formula guide', () => {
-  it('provides accurate 2nd month feeding guidance and scoop calculation', () => {
+describe('NAN PRO 1 formula guide & age reminders', () => {
+  it('provides 2nd month guidance, scoop calculation, and age-based intervals', () => {
     expect(NAN_PRO_1_CHART).toHaveLength(5);
     const month2 = getFormulaStageGuide('month_2');
     expect(month2.waterMl).toBe(150);
@@ -188,6 +226,13 @@ describe('NAN PRO 1 formula guide', () => {
     expect(calculateScoopsFromMl(150)).toBe(5);
     expect(calculateScoopsFromMl(180)).toBe(6);
     expect(calculateScoopsFromOz(5)).toBe(5);
+
+    expect(getRecommendedFeedIntervalHours('week_1_2')).toBe(2.5);
+    expect(getRecommendedFeedIntervalHours('month_2')).toBe(3.5);
+    expect(getEffectiveReminderHours(sampleProfile)).toBe(3.5);
+    expect(
+      getEffectiveReminderHours({ ...sampleProfile, reminderMode: 'manual', reminderHours: 2 })
+    ).toBe(2);
   });
 
   it('infers feeding stage from birth date', () => {
@@ -221,6 +266,31 @@ describe('NAN PRO 1 formula guide', () => {
   });
 });
 
+describe('Diaper & milk powder stock tracking', () => {
+  it('deducts diapers and triggers low alert at <= 4', () => {
+    let inv = addDiaperPurchase(baseInventory, 5, 'Pampers S', 'Husband');
+    expect(inv.diaperCount).toBe(5);
+    expect(isDiaperLow(inv)).toBe(false);
+
+    inv = deductDiaperFromInventory(inv, 1);
+    expect(inv.diaperCount).toBe(4);
+    expect(isDiaperLow(inv)).toBe(true);
+  });
+
+  it('deducts milk powder grams and triggers low alert at <= 20%', () => {
+    let inv = addFormulaPurchase(baseInventory, 400, true, 'NAN PRO 1', 'Wife');
+    expect(getFormulaPercentLeft(inv)).toBe(100);
+    expect(isFormulaLow(inv)).toBe(false);
+
+    const grams = getBottlePowderGrams({ milkType: 'formula', amountMl: 150, scoops: 5 });
+    expect(grams).toBe(22.5);
+
+    inv = deductFormulaFromInventory(inv, 320); // leaves 80g / 400g = 20%
+    expect(getFormulaPercentLeft(inv)).toBe(20);
+    expect(isFormulaLow(inv)).toBe(true);
+  });
+});
+
 describe('Firebase Family Sync helpers', () => {
   it('normalizes Firebase URLs and invite codes', async () => {
     expect(normalizeDatabaseUrl('https://my-baby-default-rtdb.firebaseio.com/')).toBe(
@@ -248,12 +318,18 @@ describe('Firebase Family Sync helpers', () => {
     expect(roomA).not.toBe(roomWrongPin);
   });
 
-  it('merges local and remote entries while respecting pending deletes', () => {
+  it('merges entries with deletion tombstones cleanly', () => {
     const e1: LogEntry = {
       id: 'e1',
       type: 'diaper',
       timestamp: '2026-12-02T08:00:00.000Z',
       diaperType: 'wet',
+      updatedAt: '2026-12-02T08:00:00.000Z',
+    };
+    const e1Deleted: LogEntry = {
+      ...e1,
+      deletedAt: '2026-12-02T09:00:00.000Z',
+      updatedAt: '2026-12-02T09:00:00.000Z',
     };
     const e2: LogEntry = {
       id: 'e2',
@@ -262,20 +338,9 @@ describe('Firebase Family Sync helpers', () => {
       milkType: 'formula',
       amountMl: 150,
     };
-    const e3: LogEntry = {
-      id: 'e3',
-      type: 'sleep',
-      timestamp: '2026-12-02T11:00:00.000Z',
-      durationMinutes: 60,
-    };
 
-    const merged = mergeEntries(
-      [e1],
-      { e1, e2, e3 },
-      new Map(),
-      new Set(['e1'])
-    );
-    expect(merged.map((x) => x.id)).toEqual(['e3', 'e2']);
+    const merged = mergeEntries([e1], { e1: e1Deleted, e2 }, new Map());
+    expect(getActiveEntries(merged).map((x) => x.id)).toEqual(['e2']);
   });
 });
 

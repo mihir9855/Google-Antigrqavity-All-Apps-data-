@@ -44,6 +44,7 @@ export function NursingPanel({
   const [manualLastSide, setManualLastSide] = useState<NursingSide>(suggestedSide);
   const [manualDate, setManualDate] = useState(() => toLocalDateInputValue());
   const [manualTime, setManualTime] = useState(() => toLocalTimeInputValue());
+  const [timeManuallyEdited, setTimeManuallyEdited] = useState(false);
   const [manualNotes, setManualNotes] = useState('');
 
   const live = getLiveNursingSeconds(timer, nowMs);
@@ -144,7 +145,9 @@ export function NursingPanel({
     const rightMin = Math.max(0, Number(manualRightMin) || 0);
     if (leftMin === 0 && rightMin === 0) return;
 
-    const combined = combineLocalDateAndTime(manualDate, manualTime);
+    const combined = timeManuallyEdited
+      ? combineLocalDateAndTime(manualDate, manualTime)
+      : new Date();
     onSaveEntry({
       id: createId(),
       type: 'nursing',
@@ -157,6 +160,7 @@ export function NursingPanel({
     setManualNotes('');
     setManualDate(toLocalDateInputValue());
     setManualTime(toLocalTimeInputValue());
+    setTimeManuallyEdited(false);
     setManualMode(false);
   };
 
@@ -337,8 +341,14 @@ export function NursingPanel({
             timeLabel="Time Started"
             dateValue={manualDate}
             timeValue={manualTime}
-            onDateChange={setManualDate}
-            onTimeChange={setManualTime}
+            onDateChange={(d) => {
+              setManualDate(d);
+              setTimeManuallyEdited(true);
+            }}
+            onTimeChange={(t) => {
+              setManualTime(t);
+              setTimeManuallyEdited(true);
+            }}
           />
 
           <div>

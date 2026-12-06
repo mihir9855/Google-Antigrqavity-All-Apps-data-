@@ -15,7 +15,7 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     signingConfigs {
         milkbloom {
-            storeFile file('milkbloom-debug.keystore')
+            storeFile file('milkbloom-signing.jks').exists() ? file('milkbloom-signing.jks') : file('milkbloom-debug.keystore')
             storePassword 'milkbloom123'
             keyAlias 'milkbloom'
             keyPassword 'milkbloom123'

@@ -139,6 +139,33 @@ export function formatGenderLabel(gender: BabyGender): string {
   return '';
 }
 
+/**
+ * Returns recommended feeding interval (hours) based on baby's age stage.
+ */
+export function getRecommendedFeedIntervalHours(stageId: FormulaStageId): number {
+  switch (stageId) {
+    case 'week_1_2':
+      return 2.5;
+    case 'week_3_4':
+      return 3;
+    case 'month_2':
+      return 3.5;
+    case 'month_3_4':
+      return 4;
+    case 'month_5_6':
+      return 4;
+    case 'month_6_plus':
+      return 4.5;
+  }
+}
+
+export function getEffectiveReminderHours(profile: BabyProfile): number {
+  if (profile.reminderMode === 'manual') {
+    return profile.reminderHours;
+  }
+  return getRecommendedFeedIntervalHours(profile.ageStage);
+}
+
 export interface PersonalizedFormulaSuggestion {
   effectiveStageId: FormulaStageId;
   stageGuide: FormulaStageGuide;

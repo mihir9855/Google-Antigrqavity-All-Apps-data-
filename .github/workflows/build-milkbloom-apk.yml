@@ -66,6 +66,15 @@ jobs:
       - name: Build Signed Debug APK
         working-directory: baby-milk-log/android
         run: |
+          rm -f app/milkbloom-signing.jks
+          keytool -importkeystore \
+            -srckeystore app/milkbloom-debug.keystore \
+            -srcstoretype PKCS12 \
+            -srcstorepass milkbloom123 \
+            -destkeystore app/milkbloom-signing.jks \
+            -deststoretype JKS \
+            -deststorepass milkbloom123 \
+            -noprompt
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon \
             -PMILKBLOOM_VERSION_CODE=${{ steps.ver.outputs.build_num }} \

@@ -1,36 +1,42 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import {
-  BarChart3,
   Droplets,
   HeartHandshake,
   History,
+  LayoutDashboard,
   Milk,
   Moon,
-  PlusCircle,
 } from 'lucide-react';
 import { BottlePanel } from './components/BottlePanel';
 import { DiaperPanel, SleepPanel } from './components/CareQuickPanels';
+import { DashboardView } from './components/DashboardView';
 import { EditEntryModal } from './components/EditEntryModal';
 import { Header } from './components/Header';
-import { InsightsView } from './components/InsightsView';
+import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { NursingPanel } from './components/NursingPanel';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
-import { StatusHero } from './components/StatusHero';
 import { Timeline } from './components/Timeline';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import type {
   ActiveNursingTimer,
   ActiveSleepTimer,
+  AdminConfig,
+  AppNotificationItem,
+  AppNotificationKind,
   BabyProfile,
+  DeviceIdentity,
   FamilySyncConfig,
+  InventoryState,
   LogEntry,
-  LogType,
   SyncOperation,
   SyncStatus,
 } from './types';
 import {
   deriveRoomKey,
   fetchFamilyRoom,
+  getActiveEntries,
   isProfileEmpty,
   mergeEntries,
   pushSyncOperation,
@@ -38,32 +44,68 @@ import {
   subscribeFamilyRoom,
   type RemoteFamilyPayload,
 } from './utils/firebaseSync';
-import { getLastFeedInfo } from './utils/stats';
-import { checkForAppUpdate, type AppUpdateInfo } from './utils/updateCheck';
 import {
+  addDiaperPurchase,
+  addFormulaPurchase,
+  deductDiaperFromInventory,
+  deductFormulaFromInventory,
+  getBottlePowderGrams,
+  getFormulaPercentLeft,
+  isDiaperLow,
+  isFormulaLow,
+  mergeInventory,
+} from './utils/inventory';
+import {
+  ensureNotificationPermission,
+  formatEntryNotificationText,
+  getNotificationPermissionState,
+  postSystemNotification,
+  scheduleNextFeedReminder,
+} from './utils/notifications';
+import { getLastFeedInfo } from './utils/stats';
+import {
+  createId,
+  DEFAULT_INVENTORY,
   DEFAULT_NURSING_TIMER,
   DEFAULT_PROFILE,
   DEFAULT_SLEEP_TIMER,
   DEFAULT_SYNC_CONFIG,
+  loadAdminConfig,
+  loadDeviceIdentity,
   loadEntries,
+  loadInventory,
+  loadNotifications,
   loadNursingTimer,
   loadProfile,
   loadSleepTimer,
   loadSyncConfig,
   loadSyncQueue,
+  saveAdminConfig,
+  saveDeviceIdentity,
   saveEntries,
+  saveInventory,
+  saveNotifications,
   saveNursingTimer,
   saveProfile,
   saveSleepTimer,
   saveSyncConfig,
   saveSyncQueue,
 } from './utils/storage';
+import { checkForAppUpdate, type AppUpdateInfo } from './utils/updateCheck';
 
-type PrimaryView = 'log' | 'history' | 'insights';
+type PrimaryTab = 'dashboard' | 'nursing' | 'bottle' | 'diaper' | 'sleep' | 'history';
 
 export function App() {
   const [entries, setEntries] = useState<LogEntry[]>(() => loadEntries());
   const [profile, setProfile] = useState<BabyProfile>(() => loadProfile());
+  const [deviceIdentity, setDeviceIdentity] = useState<DeviceIdentity>(() => loadDeviceIdentity());
+  const [adminConfig, setAdminConfig] = useState<AdminConfig>(() => loadAdminConfig());
+  const [inventory, setInventory] = useState<InventoryState>(() => loadInventory());
+  const [notifications, setNotifications] = useState<AppNotificationItem[]>(() =>
+    loadNotifications()
+  );
+  const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'prompt'>('prompt');
+
   const [nursingTimer, setNursingTimer] = useState<ActiveNursingTimer>(() => loadNursingTimer());
   const [sleepTimer, setSleepTimer] = useState<ActiveSleepTimer>(() => loadSleepTimer());
 
@@ -74,10 +116,11 @@ export function App() {
   );
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  const [view, setView] = useState<PrimaryView>('log');
-  const [activeTracker, setActiveTracker] = useState<LogType>('nursing');
+  // Dashboard + Insights is the 1st default view!
+  const [activeTab, setActiveTab] = useState<PrimaryTab>('dashboard');
   const [editingEntry, setEditingEntry] = useState<LogEntry | null>(null);
   const [settingsModalTab, setSettingsModalTab] = useState<SettingsTab | null>(null);
+  const [showNotificationCenter, setShowNotificationCenter] = useState(false);
   const [showWelcome, setShowWelcome] = useState(true);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
@@ -88,10 +131,15 @@ export function App() {
   entriesRef.current = entries;
   const profileRef = useRef(profile);
   profileRef.current = profile;
+  const inventoryRef = useRef(inventory);
+  inventoryRef.current = inventory;
+  const identityRef = useRef(deviceIdentity);
+  identityRef.current = deviceIdentity;
   const queueRef = useRef(syncQueue);
   queueRef.current = syncQueue;
   const syncConfigRef = useRef(syncConfig);
   syncConfigRef.current = syncConfig;
+  const initialSyncSeededRef = useRef(false);
 
   // Keep live timers and "time since last feed" accurate
   useEffect(() => {
@@ -110,6 +158,22 @@ export function App() {
   }, [profile]);
 
   useEffect(() => {
+    saveDeviceIdentity(deviceIdentity);
+  }, [deviceIdentity]);
+
+  useEffect(() => {
+    saveAdminConfig(adminConfig);
+  }, [adminConfig]);
+
+  useEffect(() => {
+    saveInventory(inventory);
+  }, [inventory]);
+
+  useEffect(() => {
+    saveNotifications(notifications);
+  }, [notifications]);
+
+  useEffect(() => {
     saveNursingTimer(nursingTimer);
   }, [nursingTimer]);
 
@@ -125,9 +189,31 @@ export function App() {
     saveSyncQueue(syncQueue);
   }, [syncQueue]);
 
+  useEffect(() => {
+    void getNotificationPermissionState().then(setNotifPerm);
+  }, []);
+
   const notify = useCallback((message: string) => {
     setToast(message);
   }, []);
+
+  const pushAppAlert = useCallback(
+    (kind: AppNotificationKind, title: string, body: string, alsoSystem = true) => {
+      const item: AppNotificationItem = {
+        id: createId(),
+        kind,
+        title,
+        body,
+        timestamp: new Date().toISOString(),
+        read: false,
+      };
+      setNotifications((prev) => [item, ...prev].slice(0, 60));
+      if (alsoSystem) {
+        void postSystemNotification(title, body);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -147,24 +233,61 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const applyRemotePayload = useCallback((remote: RemoteFamilyPayload) => {
-    const pendingUpserts = new Map<string, LogEntry>();
-    const pendingDeletes = new Set<string>();
-    for (const op of queueRef.current) {
-      if (op.kind === 'upsert_entry') pendingUpserts.set(op.entry.id, op.entry);
-      else if (op.kind === 'delete_entry') pendingDeletes.add(op.id);
-    }
+  // Keep scheduled next-feed notification synced with last feed & baby age
+  useEffect(() => {
+    const last = getLastFeedInfo(entries);
+    void scheduleNextFeedReminder(last.entry?.timestamp ?? null, profile);
+  }, [entries, profile]);
 
-    setEntries((prev) => mergeEntries(prev, remote.entries, pendingUpserts, pendingDeletes));
+  const applyRemotePayload = useCallback(
+    (remote: RemoteFamilyPayload, notifyOnNewPartnerEntries: boolean) => {
+      const pendingUpserts = new Map<string, LogEntry>();
+      for (const op of queueRef.current) {
+        if (op.kind === 'upsert_entry') pendingUpserts.set(op.entry.id, op.entry);
+      }
 
-    if (remote.profile && typeof remote.profile === 'object') {
-      setProfile((prev) => ({
-        ...prev,
-        ...remote.profile,
-        nightMode: prev.nightMode,
-      }));
-    }
-  }, []);
+      const prevKnownIds = new Set(entriesRef.current.map((e) => e.id));
+      const merged = mergeEntries(entriesRef.current, remote.entries, pendingUpserts);
+
+      if (notifyOnNewPartnerEntries && remote.entries) {
+        const myRole = identityRef.current.role;
+        const newlyAddedFromPartner = merged.filter(
+          (e) =>
+            !e.deletedAt &&
+            !prevKnownIds.has(e.id) &&
+            e.createdByRole &&
+            e.createdByRole !== myRole
+        );
+        for (const item of newlyAddedFromPartner.slice(0, 3)) {
+          const msg = formatEntryNotificationText(item, profileRef.current);
+          pushAppAlert('partner_activity', msg.title, msg.body, true);
+        }
+      }
+
+      setEntries(merged);
+
+      if (remote.profile && typeof remote.profile === 'object') {
+        const remoteTs = remote.profile.updatedAt
+          ? new Date(remote.profile.updatedAt).getTime()
+          : 0;
+        const localTs = profileRef.current.updatedAt
+          ? new Date(profileRef.current.updatedAt).getTime()
+          : 0;
+        if (remoteTs >= localTs || isProfileEmpty(profileRef.current)) {
+          setProfile((prev) => ({
+            ...prev,
+            ...remote.profile,
+            nightMode: prev.nightMode,
+          }));
+        }
+      }
+
+      if (remote.inventory) {
+        setInventory((prev) => mergeInventory(prev, remote.inventory));
+      }
+    },
+    [pushAppAlert]
+  );
 
   const flushPendingQueue = useCallback(async () => {
     const cfg = syncConfigRef.current;
@@ -217,16 +340,42 @@ export function App() {
     [flushPendingQueue]
   );
 
-  // Subscribe to live Firebase Realtime Database SSE stream when sync is enabled
+  const pullLatestFromRemote = useCallback(
+    async (notifyOnNew: boolean) => {
+      const cfg = syncConfigRef.current;
+      if (!cfg.enabled || !cfg.databaseUrl || !cfg.familyCode) return;
+      const roomKey = await deriveRoomKey(cfg.familyCode, cfg.pin);
+      if (!roomKey) return;
+
+      try {
+        await flushPendingQueue();
+        const remote = await fetchFamilyRoom(cfg.databaseUrl, roomKey);
+        if (remote) {
+          applyRemotePayload(remote, notifyOnNew);
+        }
+        setSyncError(null);
+        setSyncStatus('synced');
+      } catch (err) {
+        setSyncError(err instanceof Error ? err.message : 'Sync failed');
+        setSyncStatus(navigator.onLine ? 'error' : 'offline');
+      }
+    },
+    [applyRemotePayload, flushPendingQueue]
+  );
+
+  // Subscribe to SSE stream + reliable 5s polling + resume catch-up so Husband & Wife stay 100% synced
   useEffect(() => {
     if (!syncConfig.enabled || !syncConfig.databaseUrl || !syncConfig.familyCode) {
       setSyncStatus('off');
       setSyncError(null);
+      initialSyncSeededRef.current = false;
       return;
     }
 
     let cancelled = false;
-    let unsubscribe = () => {};
+    let unsubscribeSse = () => {};
+    let pollTimerId: number | undefined;
+    let appListenerRemove: (() => void) | undefined;
 
     const startSync = async () => {
       setSyncStatus('connecting');
@@ -244,11 +393,12 @@ export function App() {
             syncConfig.databaseUrl,
             roomKey,
             entriesRef.current,
-            profileRef.current
+            profileRef.current,
+            inventoryRef.current
           );
         } else {
-          applyRemotePayload(remote);
-          // If local had entries or profile not yet on remote, push merged snapshot
+          applyRemotePayload(remote, initialSyncSeededRef.current);
+
           const hasLocalOnly = entriesRef.current.some(
             (e) => !remote.entries || !remote.entries[e.id]
           );
@@ -261,38 +411,49 @@ export function App() {
 
           if (hasLocalOnly || (remoteProfileEmpty && !isProfileEmpty(profileRef.current))) {
             const pendingUpserts = new Map<string, LogEntry>();
-            const pendingDeletes = new Set<string>();
-            const merged = mergeEntries(
-              entriesRef.current,
-              remote.entries,
-              pendingUpserts,
-              pendingDeletes
-            );
+            const merged = mergeEntries(entriesRef.current, remote.entries, pendingUpserts);
             const mergedProfile =
               remoteProfileEmpty && !isProfileEmpty(profileRef.current)
                 ? profileRef.current
                 : { ...profileRef.current, ...(remote.profile ?? {}) };
-            await pushWholeRoomSnapshot(syncConfig.databaseUrl, roomKey, merged, mergedProfile);
+            const mergedInv = mergeInventory(inventoryRef.current, remote.inventory);
+            await pushWholeRoomSnapshot(
+              syncConfig.databaseUrl,
+              roomKey,
+              merged,
+              mergedProfile,
+              mergedInv
+            );
           }
         }
 
         if (cancelled) return;
+        initialSyncSeededRef.current = true;
         setSyncStatus('synced');
 
-        unsubscribe = subscribeFamilyRoom(
+        unsubscribeSse = subscribeFamilyRoom(
           syncConfig.databaseUrl,
           roomKey,
+          remote?.entries ?? {},
           (payload) => {
             if (cancelled) return;
-            applyRemotePayload(payload);
+            applyRemotePayload(payload, true);
             setSyncStatus('synced');
             setSyncError(null);
           },
           () => {
             if (cancelled) return;
-            setSyncStatus(navigator.onLine ? 'error' : 'offline');
+            // Fallback poll handles updates even if SSE sleeps on mobile
+            setSyncStatus(navigator.onLine ? 'synced' : 'offline');
           }
         );
+
+        // Reliable 5s fallback poll while app is open
+        pollTimerId = window.setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            void pullLatestFromRemote(true);
+          }
+        }, 5000);
       } catch (err) {
         if (cancelled) return;
         setSyncError(err instanceof Error ? err.message : 'Unable to reach Firebase');
@@ -302,15 +463,35 @@ export function App() {
 
     void startSync();
 
-    const handleOnline = () => {
-      void flushPendingQueue();
+    const handleResumeOrOnline = () => {
+      if (document.visibilityState === 'visible') {
+        void pullLatestFromRemote(true);
+      }
     };
-    window.addEventListener('online', handleOnline);
+    window.addEventListener('online', handleResumeOrOnline);
+    window.addEventListener('focus', handleResumeOrOnline);
+    document.addEventListener('visibilitychange', handleResumeOrOnline);
+
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) {
+          void pullLatestFromRemote(true);
+        }
+      }).then((handle) => {
+        appListenerRemove = () => {
+          void handle.remove();
+        };
+      });
+    }
 
     return () => {
       cancelled = true;
-      unsubscribe();
-      window.removeEventListener('online', handleOnline);
+      unsubscribeSse();
+      if (pollTimerId) window.clearInterval(pollTimerId);
+      window.removeEventListener('online', handleResumeOrOnline);
+      window.removeEventListener('focus', handleResumeOrOnline);
+      document.removeEventListener('visibilitychange', handleResumeOrOnline);
+      appListenerRemove?.();
     };
   }, [
     syncConfig.enabled,
@@ -319,6 +500,7 @@ export function App() {
     syncConfig.pin,
     applyRemotePayload,
     flushPendingQueue,
+    pullLatestFromRemote,
   ]);
 
   const handleConnectSync = async (nextConfig: FamilySyncConfig) => {
@@ -335,30 +517,14 @@ export function App() {
   };
 
   const handleManualSyncNow = async () => {
-    const cfg = syncConfigRef.current;
-    if (!cfg.enabled) return;
-    const roomKey = await deriveRoomKey(cfg.familyCode, cfg.pin);
-    if (!roomKey) return;
-    try {
-      setSyncStatus('syncing');
-      await flushPendingQueue();
-      const remote = await fetchFamilyRoom(cfg.databaseUrl, roomKey);
-      if (remote) {
-        applyRemotePayload(remote);
-      }
-      setSyncError(null);
-      setSyncStatus('synced');
-      notify('Synced with family room');
-    } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Sync failed');
-      setSyncStatus(navigator.onLine ? 'error' : 'offline');
-      notify('Sync failed — check connection & Firebase rules');
-    }
+    await pullLatestFromRemote(true);
+    notify('Synced with family room');
   };
 
   const handleUpdateProfile = (next: BabyProfile) => {
     const prev = profileRef.current;
-    setProfile(next);
+    const withTs: BabyProfile = { ...next, updatedAt: new Date().toISOString() };
+    setProfile(withTs);
 
     const sharedChanged =
       prev.name !== next.name ||
@@ -367,51 +533,148 @@ export function App() {
       prev.weightKg !== next.weightKg ||
       prev.ageStage !== next.ageStage ||
       prev.unit !== next.unit ||
+      prev.reminderMode !== next.reminderMode ||
       prev.reminderHours !== next.reminderHours;
 
     if (sharedChanged) {
-      const { nightMode: _nightMode, ...shared } = next;
+      const { nightMode: _nightMode, ...shared } = withTs;
       enqueueAndPush({ kind: 'set_profile', profile: shared });
     }
   };
 
-  const addEntry = (entry: LogEntry, label: string) => {
-    setEntries((prev) => [entry, ...prev]);
-    enqueueAndPush({ kind: 'upsert_entry', entry });
+  const handleUpdateInventory = (next: InventoryState) => {
+    setInventory(next);
+    enqueueAndPush({ kind: 'set_inventory', inventory: next });
+  };
+
+  const handleBuyDiapers = (quantity: number, note: string) => {
+    const next = addDiaperPurchase(
+      inventoryRef.current,
+      quantity,
+      note,
+      deviceIdentity.parentName
+    );
+    handleUpdateInventory(next);
+    notify(`Added +${quantity} diapers (${next.diaperCount} in stock)`);
+  };
+
+  const handleBuyFormula = (tinGrams: number, replaceRemaining: boolean, note: string) => {
+    const next = addFormulaPurchase(
+      inventoryRef.current,
+      tinGrams,
+      replaceRemaining,
+      note,
+      deviceIdentity.parentName
+    );
+    handleUpdateInventory(next);
+    notify(`Milk powder stock updated (${Math.round(next.formulaRemainingGrams)} g)`);
+  };
+
+  const addEntry = (rawEntry: LogEntry, label: string) => {
+    const nowIso = new Date().toISOString();
+    const stampedEntry: LogEntry = {
+      ...rawEntry,
+      createdBy: deviceIdentity.parentName.trim() || (deviceIdentity.role === 'husband' ? 'Husband' : 'Wife'),
+      createdByRole: deviceIdentity.role,
+      updatedAt: nowIso,
+    };
+
+    setEntries((prev) => [stampedEntry, ...prev]);
+    setNowMs(Date.now()); // Ensure "Just now" updates immediately!
+    enqueueAndPush({ kind: 'upsert_entry', entry: stampedEntry });
+
+    // Auto-deduct stock & fire low-stock notification alerts
+    if (stampedEntry.type === 'diaper') {
+      const nextInv = deductDiaperFromInventory(inventoryRef.current, 1);
+      handleUpdateInventory(nextInv);
+      if (isDiaperLow(nextInv)) {
+        pushAppAlert(
+          'low_diaper',
+          'Buy Diapers Soon',
+          `Only ${nextInv.diaperCount} diaper${nextInv.diaperCount === 1 ? '' : 's'} left in stock!`,
+          true
+        );
+      }
+    } else if (stampedEntry.type === 'bottle' && stampedEntry.milkType === 'formula') {
+      const gramsUsed = getBottlePowderGrams(stampedEntry);
+      if (gramsUsed > 0 && inventoryRef.current.formulaTinGrams > 0) {
+        const nextInv = deductFormulaFromInventory(inventoryRef.current, gramsUsed);
+        handleUpdateInventory(nextInv);
+        if (isFormulaLow(nextInv)) {
+          const pct = getFormulaPercentLeft(nextInv);
+          pushAppAlert(
+            'low_formula',
+            'Buy Milk Powder Soon',
+            `Only ${pct}% (${Math.round(nextInv.formulaRemainingGrams)} g) milk powder left!`,
+            true
+          );
+        }
+      }
+    }
+
     notify(label);
   };
 
   const updateEntry = (updated: LogEntry) => {
-    setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+    const stamped: LogEntry = {
+      ...updated,
+      updatedAt: new Date().toISOString(),
+    };
+    setEntries((prev) => prev.map((e) => (e.id === stamped.id ? stamped : e)));
     setEditingEntry(null);
-    enqueueAndPush({ kind: 'upsert_entry', entry: updated });
+    enqueueAndPush({ kind: 'upsert_entry', entry: stamped });
     notify('Log updated');
   };
 
   const deleteEntry = (id: string) => {
-    setEntries((prev) => prev.filter((e) => e.id !== id));
-    enqueueAndPush({ kind: 'delete_entry', id });
+    const nowIso = new Date().toISOString();
+    let deletedEntry: LogEntry | null = null;
+    setEntries((prev) =>
+      prev.map((e) => {
+        if (e.id === id) {
+          deletedEntry = { ...e, deletedAt: nowIso, updatedAt: nowIso };
+          return deletedEntry;
+        }
+        return e;
+      })
+    );
+    if (deletedEntry) {
+      enqueueAndPush({ kind: 'upsert_entry', entry: deletedEntry });
+    }
     notify('Log deleted');
   };
 
   const handleClearAll = () => {
+    const nowIso = new Date().toISOString();
     const oldEntries = entriesRef.current;
     setEntries([]);
     setProfile(DEFAULT_PROFILE);
+    setInventory(DEFAULT_INVENTORY);
     setNursingTimer(DEFAULT_NURSING_TIMER);
     setSleepTimer(DEFAULT_SLEEP_TIMER);
 
     if (syncConfigRef.current.enabled) {
       for (const e of oldEntries) {
-        enqueueAndPush({ kind: 'delete_entry', id: e.id });
+        if (!e.deletedAt) {
+          enqueueAndPush({
+            kind: 'upsert_entry',
+            entry: { ...e, deletedAt: nowIso, updatedAt: nowIso },
+          });
+        }
       }
-      const { nightMode: _nightMode, ...shared } = DEFAULT_PROFILE;
+      const { nightMode: _nightMode, ...shared } = { ...DEFAULT_PROFILE, updatedAt: nowIso };
       enqueueAndPush({ kind: 'set_profile', profile: shared });
+      enqueueAndPush({
+        kind: 'set_inventory',
+        inventory: { ...DEFAULT_INVENTORY, updatedAt: nowIso },
+      });
     }
     notify('All data cleared');
   };
 
-  const lastFeed = getLastFeedInfo(entries);
+  const activeEntries = getActiveEntries(entries);
+  const lastFeed = getLastFeedInfo(activeEntries);
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
     <div className="app-shell">
@@ -421,11 +684,11 @@ export function App() {
       <div className="container">
         <Header
           profile={profile}
+          deviceIdentity={deviceIdentity}
+          adminConfig={adminConfig}
           syncStatus={syncStatus}
-          onToggleNightMode={() =>
-            setProfile((p) => ({ ...p, nightMode: !p.nightMode }))
-          }
-          onOpenSync={() => setSettingsModalTab('sync')}
+          unreadNotifications={unreadCount}
+          onOpenNotifications={() => setShowNotificationCenter(true)}
           onOpenSettings={() => setSettingsModalTab('profile')}
         />
 
@@ -459,124 +722,124 @@ export function App() {
           </div>
         )}
 
-        <StatusHero entries={entries} profile={profile} nowMs={nowMs} />
-
-        <nav className="view-tabs" aria-label="Main sections">
+        {/* Individual Top-Level Tabs: Dashboard/Insights 1st, then Nursing, Bottle, Diaper, Sleep, History */}
+        <nav className="main-tabs-grid" aria-label="Main sections">
           <button
             type="button"
-            className={`view-tab ${view === 'log' ? 'active' : ''}`}
-            onClick={() => setView('log')}
+            className={`main-tab-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
+            onClick={() => setActiveTab('dashboard')}
           >
-            <PlusCircle size={17} />
-            Log
+            <LayoutDashboard size={17} />
+            <span>Dashboard</span>
           </button>
           <button
             type="button"
-            className={`view-tab ${view === 'history' ? 'active' : ''}`}
-            onClick={() => setView('history')}
+            className={`main-tab-btn ${activeTab === 'nursing' ? 'active' : ''}`}
+            data-kind="nursing"
+            onClick={() => setActiveTab('nursing')}
+          >
+            <HeartHandshake size={17} />
+            <span>Nursing</span>
+          </button>
+          <button
+            type="button"
+            className={`main-tab-btn ${activeTab === 'bottle' ? 'active' : ''}`}
+            data-kind="bottle"
+            onClick={() => setActiveTab('bottle')}
+          >
+            <Milk size={17} />
+            <span>Bottle</span>
+          </button>
+          <button
+            type="button"
+            className={`main-tab-btn ${activeTab === 'diaper' ? 'active' : ''}`}
+            data-kind="diaper"
+            onClick={() => setActiveTab('diaper')}
+          >
+            <Droplets size={17} />
+            <span>Diaper</span>
+          </button>
+          <button
+            type="button"
+            className={`main-tab-btn ${activeTab === 'sleep' ? 'active' : ''}`}
+            data-kind="sleep"
+            onClick={() => setActiveTab('sleep')}
+          >
+            <Moon size={17} />
+            <span>Sleep</span>
+          </button>
+          <button
+            type="button"
+            className={`main-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
+            onClick={() => setActiveTab('history')}
           >
             <History size={17} />
-            History
-          </button>
-          <button
-            type="button"
-            className={`view-tab ${view === 'insights' ? 'active' : ''}`}
-            onClick={() => setView('insights')}
-          >
-            <BarChart3 size={17} />
-            Insights
+            <span>History</span>
           </button>
         </nav>
 
-        {view === 'log' && (
-          <>
-            <div className="tracker-pills" role="tablist" aria-label="Activity type">
-              <button
-                type="button"
-                className={`tracker-pill ${activeTracker === 'nursing' ? 'active' : ''}`}
-                data-kind="nursing"
-                onClick={() => setActiveTracker('nursing')}
-              >
-                <HeartHandshake size={20} />
-                Nursing
-              </button>
-              <button
-                type="button"
-                className={`tracker-pill ${activeTracker === 'bottle' ? 'active' : ''}`}
-                data-kind="bottle"
-                onClick={() => setActiveTracker('bottle')}
-              >
-                <Milk size={20} />
-                Bottle
-              </button>
-              <button
-                type="button"
-                className={`tracker-pill ${activeTracker === 'diaper' ? 'active' : ''}`}
-                data-kind="diaper"
-                onClick={() => setActiveTracker('diaper')}
-              >
-                <Droplets size={20} />
-                Diaper
-              </button>
-              <button
-                type="button"
-                className={`tracker-pill ${activeTracker === 'sleep' ? 'active' : ''}`}
-                data-kind="sleep"
-                onClick={() => setActiveTracker('sleep')}
-              >
-                <Moon size={20} />
-                Sleep
-              </button>
-            </div>
-
-            {activeTracker === 'nursing' && (
-              <NursingPanel
-                timer={nursingTimer}
-                suggestedSide={lastFeed.suggestedNextSide}
-                nowMs={nowMs}
-                onUpdateTimer={setNursingTimer}
-                onResetTimer={() => setNursingTimer(DEFAULT_NURSING_TIMER)}
-                onSaveEntry={(entry) => addEntry(entry, 'Nursing session saved')}
-              />
-            )}
-
-            {activeTracker === 'bottle' && (
-              <BottlePanel
-                profile={profile}
-                onChangeAgeStage={(ageStage) =>
-                  handleUpdateProfile({ ...profile, ageStage })
-                }
-                onOpenSettings={() => setSettingsModalTab('profile')}
-                onSaveEntry={(entry) => addEntry(entry, 'Bottle feeding logged')}
-              />
-            )}
-
-            {activeTracker === 'diaper' && (
-              <DiaperPanel onSaveEntry={(entry) => addEntry(entry, 'Diaper change logged')} />
-            )}
-
-            {activeTracker === 'sleep' && (
-              <SleepPanel
-                timer={sleepTimer}
-                nowMs={nowMs}
-                onUpdateTimer={setSleepTimer}
-                onResetTimer={() => setSleepTimer(DEFAULT_SLEEP_TIMER)}
-                onSaveEntry={(entry) => addEntry(entry, 'Sleep session saved')}
-              />
-            )}
-          </>
+        {activeTab === 'dashboard' && (
+          <DashboardView
+            entries={activeEntries}
+            profile={profile}
+            inventory={inventory}
+            nowMs={nowMs}
+            onOpenStockSettings={() => setSettingsModalTab('stock')}
+          />
         )}
 
-        {view === 'history' && (
+        {activeTab === 'nursing' && (
+          <NursingPanel
+            timer={nursingTimer}
+            suggestedSide={lastFeed.suggestedNextSide}
+            nowMs={nowMs}
+            onUpdateTimer={setNursingTimer}
+            onResetTimer={() => setNursingTimer(DEFAULT_NURSING_TIMER)}
+            onSaveEntry={(entry) => addEntry(entry, 'Nursing session saved')}
+          />
+        )}
+
+        {activeTab === 'bottle' && (
+          <BottlePanel
+            profile={profile}
+            inventory={inventory}
+            onChangeAgeStage={(ageStage) =>
+              handleUpdateProfile({ ...profile, ageStage })
+            }
+            onOpenSettings={() => setSettingsModalTab('profile')}
+            onOpenStock={() => setSettingsModalTab('stock')}
+            onSaveEntry={(entry) => addEntry(entry, 'Bottle feeding logged')}
+          />
+        )}
+
+        {activeTab === 'diaper' && (
+          <DiaperPanel
+            inventory={inventory}
+            canManageStock={adminConfig.isAdmin}
+            onBuyDiapers={handleBuyDiapers}
+            onSaveEntry={(entry) => addEntry(entry, 'Diaper change logged')}
+          />
+        )}
+
+        {activeTab === 'sleep' && (
+          <SleepPanel
+            timer={sleepTimer}
+            nowMs={nowMs}
+            onUpdateTimer={setSleepTimer}
+            onResetTimer={() => setSleepTimer(DEFAULT_SLEEP_TIMER)}
+            onSaveEntry={(entry) => addEntry(entry, 'Sleep session saved')}
+          />
+        )}
+
+        {activeTab === 'history' && (
           <Timeline
-            entries={entries}
+            entries={activeEntries}
             unit={profile.unit}
+            isAdmin={adminConfig.isAdmin}
             onEdit={setEditingEntry}
             onDelete={deleteEntry}
           />
         )}
-
-        {view === 'insights' && <InsightsView entries={entries} unit={profile.unit} />}
       </div>
 
       {editingEntry && (
@@ -588,22 +851,64 @@ export function App() {
         />
       )}
 
+      {showNotificationCenter && (
+        <NotificationCenterModal
+          notifications={notifications}
+          permissionState={notifPerm}
+          onRequestPermission={async () => {
+            await ensureNotificationPermission();
+            setNotifPerm(await getNotificationPermissionState());
+          }}
+          onSendTestNotification={async () => {
+            await ensureNotificationPermission();
+            setNotifPerm(await getNotificationPermissionState());
+            pushAppAlert(
+              'system',
+              'MilkBloom Notification Ready',
+              'Age-based feed reminders, partner logs, and low diaper/milk powder alerts will appear here.',
+              true
+            );
+            notify('Test notification sent');
+          }}
+          onMarkAllRead={() =>
+            setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+          }
+          onClearAll={() => setNotifications([])}
+          onClose={() => setShowNotificationCenter(false)}
+        />
+      )}
+
       {settingsModalTab && (
         <SettingsModal
           initialTab={settingsModalTab}
           profile={profile}
-          entries={entries}
+          deviceIdentity={deviceIdentity}
+          adminConfig={adminConfig}
+          inventory={inventory}
+          entries={activeEntries}
           syncConfig={syncConfig}
           syncStatus={syncStatus}
           syncError={syncError}
           onUpdateProfile={handleUpdateProfile}
+          onUpdateDeviceIdentity={setDeviceIdentity}
+          onUpdateAdminConfig={setAdminConfig}
+          onUpdateInventory={handleUpdateInventory}
+          onBuyDiapers={handleBuyDiapers}
+          onBuyFormula={handleBuyFormula}
           onConnectSync={handleConnectSync}
           onDisconnectSync={handleDisconnectSync}
           onManualSyncNow={handleManualSyncNow}
-          onImportEntries={(imported, importedProfile) => {
-            setEntries(imported);
+          onImportEntries={(imported, importedProfile, importedInventory) => {
+            const stamped = imported.map((e) => ({
+              ...e,
+              updatedAt: e.updatedAt ?? new Date().toISOString(),
+            }));
+            setEntries(stamped);
             if (importedProfile) {
               handleUpdateProfile({ ...profile, ...importedProfile });
+            }
+            if (importedInventory) {
+              handleUpdateInventory(importedInventory);
             }
           }}
           onClearAll={handleClearAll}
