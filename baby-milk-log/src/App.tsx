@@ -8,6 +8,8 @@ import {
   Home,
   Milk,
   Moon,
+  Plus,
+  X,
 } from 'lucide-react';
 import { BottlePanel } from './components/BottlePanel';
 import { DiaperPanel, SleepPanel } from './components/CareQuickPanels';
@@ -124,6 +126,7 @@ export function App() {
 
   // Home (Dashboard + Insights) is the 1st default view!
   const [activeTab, setActiveTab] = useState<PrimaryTab>('home');
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<LogEntry | null>(null);
   const [settingsModalTab, setSettingsModalTab] = useState<SettingsTab | null>(null);
   const [showNotificationCenter, setShowNotificationCenter] = useState(false);
@@ -814,6 +817,98 @@ export function App() {
           />
         )}
       </div>
+
+      {/* Floating Quick Add (+) Speed-Dial */}
+      {!editingEntry && !settingsModalTab && !showNotificationCenter && (
+        <>
+          {quickAddOpen && (
+            <div
+              className="fab-backdrop"
+              aria-hidden="true"
+              onClick={() => setQuickAddOpen(false)}
+            />
+          )}
+          <div className="fab-container">
+            {quickAddOpen && (
+              <div className="fab-menu" role="menu" aria-label="Quick add log">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="fab-action fab-nursing"
+                  onClick={() => {
+                    setActiveTab('nursing');
+                    setQuickAddOpen(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  <span>Nursing</span>
+                  <span className="fab-action-icon chip-nursing">
+                    <HeartHandshake size={16} />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="fab-action fab-bottle"
+                  onClick={() => {
+                    setActiveTab('bottle');
+                    setQuickAddOpen(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  <span>Bottle</span>
+                  <span className="fab-action-icon chip-bottle">
+                    <Milk size={16} />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="fab-action fab-diaper"
+                  onClick={() => {
+                    setActiveTab('diaper');
+                    setQuickAddOpen(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  <span>Diaper</span>
+                  <span className="fab-action-icon chip-diaper">
+                    <Droplets size={16} />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="fab-action fab-sleep"
+                  onClick={() => {
+                    setActiveTab('sleep');
+                    setQuickAddOpen(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  <span>Sleep</span>
+                  <span className="fab-action-icon chip-sleep">
+                    <Moon size={16} />
+                  </span>
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className={`fab-main-btn ${quickAddOpen ? 'open' : ''}`}
+              aria-label={quickAddOpen ? 'Close quick add menu' : 'Quick add log'}
+              aria-expanded={quickAddOpen}
+              onClick={() => setQuickAddOpen((prev) => !prev)}
+            >
+              {quickAddOpen ? <X size={24} /> : <Plus size={25} strokeWidth={2.6} />}
+            </button>
+          </div>
+        </>
+      )}
 
       {/* Fixed Bottom Tab Bar: Home, Nursing, Bottle, Diaper, Sleep, History */}
       <nav className="bottom-nav" aria-label="Main sections">
