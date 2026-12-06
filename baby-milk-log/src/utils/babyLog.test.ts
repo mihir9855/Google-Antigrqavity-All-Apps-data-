@@ -46,6 +46,11 @@ import {
   getSummaryForDate,
 } from './stats';
 import { parseReleaseUpdateInfo, parseVersionManifest } from './updateCheck';
+import {
+  computeVaccineDueDate,
+  getVaccinationScheduleWithStatus,
+  VACCINATION_SCHEDULE,
+} from './vaccinations';
 
 const sampleProfile: BabyProfile = {
   name: 'Mia',
@@ -388,5 +393,37 @@ describe('In-app update checker', () => {
     );
     expect(manifest.hasUpdate).toBe(true);
     expect(manifest.zipUrl).toBe('https://example.com/milkbloom-web.zip');
+  });
+});
+
+describe('vaccination schedule & due date calculator', () => {
+  it('computes exact due dates from baby DOB for Govt Mamta + IAP milestones', () => {
+    const birth = VACCINATION_SCHEDULE.find((m) => m.id === 'birth')!;
+    const w6 = VACCINATION_SCHEDULE.find((m) => m.id === 'm1_5')!;
+    const m6 = VACCINATION_SCHEDULE.find((m) => m.id === 'm6')!;
+    const y10 = VACCINATION_SCHEDULE.find((m) => m.id === 'y10')!;
+    const y16 = VACCINATION_SCHEDULE.find((m) => m.id === 'y16')!;
+
+    expect(computeVaccineDueDate('2026-10-12', birth)).toBe('2026-10-12');
+    expect(computeVaccineDueDate('2026-10-12', w6)).toBe('2026-11-23');
+    expect(computeVaccineDueDate('2026-10-12', m6)).toBe('2027-04-12');
+    expect(computeVaccineDueDate('2026-10-12', y10)).toBe('2036-10-12');
+    expect(computeVaccineDueDate('2026-10-12', y16)).toBe('2042-10-12');
+  });
+
+  it('flags due_today and filters Govt vs IAP schedules accurately', () => {
+    const dueDay = new Date(2026, 10, 23); // Nov 23, 2026 (6 weeks after Oct 12)
+    const items = getVaccinationScheduleWithStatus(
+      '2026-10-12',
+      {
+        birth: { milestoneId: 'birth', givenDate: '2026-10-12', updatedAt: '2026-10-12T00:00:00Z' },
+      },
+      dueDay,
+      'govt'
+    );
+    expect(items.find((i) => i.milestone.id === 'birth')?.status).toBe('given');
+    expect(items.find((i) => i.milestone.id === 'm1_5')?.status).toBe('due_today');
+    expect(items.some((i) => i.milestone.id === 'm6')).toBe(false);
+    expect(items.some((i) => i.milestone.id === 'y16')).toBe(true);
   });
 });

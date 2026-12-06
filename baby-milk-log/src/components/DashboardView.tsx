@@ -8,10 +8,11 @@ import {
   Moon,
   Package,
   Sparkles,
+  Syringe,
   TrendingUp,
   Users,
 } from 'lucide-react';
-import type { BabyProfile, InventoryState, LogEntry } from '../types';
+import type { BabyProfile, InventoryState, LogEntry, VaccinationMap } from '../types';
 import {
   formatDurationShort,
   formatMinutesShort,
@@ -32,6 +33,11 @@ import {
   getLastFeedInfo,
   getSummaryForDate,
 } from '../utils/stats';
+import {
+  formatVaccineDate,
+  getNextDueVaccination,
+  getVaccinationScheduleWithStatus,
+} from '../utils/vaccinations';
 
 type QuickTab = 'nursing' | 'bottle' | 'diaper' | 'sleep';
 
@@ -39,18 +45,22 @@ interface DashboardViewProps {
   entries: LogEntry[];
   profile: BabyProfile;
   inventory: InventoryState;
+  vaccinations?: VaccinationMap;
   nowMs: number;
   onOpenStockSettings: () => void;
   onNavigateTab?: (tab: QuickTab) => void;
+  onOpenVaccines?: () => void;
 }
 
 export function DashboardView({
   entries,
   profile,
   inventory,
+  vaccinations = {},
   nowMs,
   onOpenStockSettings,
   onNavigateTab,
+  onOpenVaccines,
 }: DashboardViewProps) {
   const activeEntries = entries.filter((e) => !e.deletedAt);
   const todayKey = getLocalDateKey(new Date(nowMs).toISOString());
@@ -63,6 +73,10 @@ export function DashboardView({
   const diaperLow = isDiaperLow(inventory);
   const formulaLow = isFormulaLow(inventory);
   const formulaPct = getFormulaPercentLeft(inventory);
+
+  const vaccineItems = getVaccinationScheduleWithStatus(profile.birthDate, vaccinations, new Date(nowMs));
+  const vaccineDoneCount = vaccineItems.filter((v) => v.status === 'given').length;
+  const nextVaccine = getNextDueVaccination(vaccineItems);
 
   let lastFeedSummary = 'Tap Nurse or Bottle below to log your first feed';
   let reminderPercent = 0;
@@ -398,6 +412,42 @@ export function DashboardView({
           </div>
         </div>
       </section>
+
+      {/* Vaccination Schedule Snapshot */}
+      {onOpenVaccines && (
+        <section className="card vax-home-card" aria-label="Vaccination schedule">
+          <div className="section-header" style={{ marginBottom: 10 }}>
+            <h2 className="section-title section-title-with-icon">
+              <span className="section-icon-pill chip-sleep">
+                <Syringe size={16} />
+              </span>
+              Vaccination Chart (0–16y)
+            </h2>
+            <button type="button" className="pill-action-btn" onClick={onOpenVaccines}>
+              View Chart
+            </button>
+          </div>
+          {nextVaccine ? (
+            <div className="vax-home-row">
+              <div>
+                <div className="vax-next-title">
+                  Next: <strong>{nextVaccine.milestone.ageLabel}</strong>{' '}
+                  {nextVaccine.dueDate ? `• ${formatVaccineDate(nextVaccine.dueDate)}` : ''}
+                </div>
+                <div className="vax-next-sub">
+                  {nextVaccine.milestone.vaccines.slice(0, 3).join(' • ')}
+                  {nextVaccine.milestone.vaccines.length > 3 ? '…' : ''}
+                </div>
+              </div>
+              <span className="vax-home-count tabular-nums">
+                {vaccineDoneCount}/{vaccineItems.length}
+              </span>
+            </div>
+          ) : (
+            <div className="hero-detail">All {vaccineItems.length} vaccination milestones completed!</div>
+          )}
+        </section>
+      )}
 
       {/* Unified All-in-One 7-Day Insights */}
       <section className="card insights-card" aria-label="All insights together">

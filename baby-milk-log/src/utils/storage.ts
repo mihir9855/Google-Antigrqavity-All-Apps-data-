@@ -9,6 +9,7 @@ import type {
   InventoryState,
   LogEntry,
   SyncOperation,
+  VaccinationMap,
 } from '../types';
 
 const KEYS = {
@@ -22,6 +23,7 @@ const KEYS = {
   adminConfig: 'milkbloom_admin_config_v1',
   inventory: 'milkbloom_inventory_v1',
   notifications: 'milkbloom_notifications_v1',
+  vaccinations: 'milkbloom_vaccinations_v1',
 } as const;
 
 export const DEFAULT_PROFILE: BabyProfile = {
@@ -186,6 +188,15 @@ export function loadSyncQueue(): SyncOperation[] {
 
 export function saveSyncQueue(queue: SyncOperation[]): void {
   safeWrite(KEYS.syncQueue, queue);
+}
+
+export function loadVaccinations(): VaccinationMap {
+  const loaded = safeRead<VaccinationMap>(KEYS.vaccinations, {});
+  return loaded && typeof loaded === 'object' ? loaded : {};
+}
+
+export function saveVaccinations(map: VaccinationMap): void {
+  safeWrite(KEYS.vaccinations, map);
 }
 
 export function createId(): string {

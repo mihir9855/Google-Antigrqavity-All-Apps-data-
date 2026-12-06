@@ -180,3 +180,46 @@ export function formatEntryNotificationText(
       };
   }
 }
+
+const VACCINE_REMINDER_NOTIFICATION_ID = 1002;
+
+export async function scheduleNextVaccinationReminder(
+  babyName: string,
+  milestoneLabel: string,
+  vaccines: string[],
+  dueDateYmd: string | null
+): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  const granted = await ensureNotificationPermission();
+  if (!granted) return;
+
+  try {
+    await LocalNotifications.cancel({
+      notifications: [{ id: VACCINE_REMINDER_NOTIFICATION_ID }],
+    });
+    if (!dueDateYmd) return;
+
+    const parts = dueDateYmd.split('-').map(Number);
+    if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return;
+
+    // Schedule at 9:00 AM on the vaccination due date
+    const triggerAt = new Date(parts[0], parts[1] - 1, parts[2], 9, 0, 0, 0);
+    if (triggerAt.getTime() <= Date.now()) return;
+
+    const childLabel = babyName.trim() || 'Baby';
+    const preview = vaccines.slice(0, 3).join(', ') + (vaccines.length > 3 ? '…' : '');
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: VACCINE_REMINDER_NOTIFICATION_ID,
+          title: `Vaccination Due Today (${milestoneLabel})`,
+          body: `${childLabel}: ${preview}`,
+          channelId: CHANNEL_ID,
+          schedule: { at: triggerAt },
+        },
+      ],
+    });
+  } catch {
+    // Ignore scheduling errors safely
+  }
+}

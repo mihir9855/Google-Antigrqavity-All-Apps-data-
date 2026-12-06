@@ -108,7 +108,17 @@ export type AppNotificationKind =
   | 'partner_activity'
   | 'low_diaper'
   | 'low_formula'
+  | 'vaccine_reminder'
   | 'system';
+
+export interface VaccinationRecord {
+  milestoneId: string;
+  givenDate?: string; // YYYY-MM-DD
+  notes?: string;
+  updatedAt: string;
+}
+
+export type VaccinationMap = Record<string, VaccinationRecord>;
 
 export interface AppNotificationItem {
   id: string;

@@ -9,6 +9,7 @@ import {
   Milk,
   Moon,
   Plus,
+  Syringe,
   X,
 } from 'lucide-react';
 import { BottlePanel } from './components/BottlePanel';
@@ -20,6 +21,7 @@ import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { NursingPanel } from './components/NursingPanel';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { Timeline } from './components/Timeline';
+import { VaccinationView } from './components/VaccinationView';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import type {
   ActiveNursingTimer,
@@ -34,6 +36,7 @@ import type {
   LogEntry,
   SyncOperation,
   SyncStatus,
+  VaccinationMap,
 } from './types';
 import {
   deriveRoomKey,
@@ -63,8 +66,13 @@ import {
   getNotificationPermissionState,
   postSystemNotification,
   scheduleNextFeedReminder,
+  scheduleNextVaccinationReminder,
 } from './utils/notifications';
 import { getLastFeedInfo } from './utils/stats';
+import {
+  getNextDueVaccination,
+  getVaccinationScheduleWithStatus,
+} from './utils/vaccinations';
 import {
   createId,
   DEFAULT_INVENTORY,
@@ -82,6 +90,7 @@ import {
   loadSleepTimer,
   loadSyncConfig,
   loadSyncQueue,
+  loadVaccinations,
   saveAdminConfig,
   saveDeviceIdentity,
   saveEntries,
@@ -92,6 +101,7 @@ import {
   saveSleepTimer,
   saveSyncConfig,
   saveSyncQueue,
+  saveVaccinations,
 } from './utils/storage';
 import {
   applyOtaBundleNow,
@@ -101,7 +111,7 @@ import {
   type AppUpdateInfo,
 } from './utils/updateCheck';
 
-type PrimaryTab = 'home' | 'nursing' | 'bottle' | 'diaper' | 'sleep' | 'history';
+type PrimaryTab = 'home' | 'nursing' | 'bottle' | 'diaper' | 'sleep' | 'history' | 'vaccines';
 
 export function App() {
   const [entries, setEntries] = useState<LogEntry[]>(() => loadEntries());
@@ -109,6 +119,7 @@ export function App() {
   const [deviceIdentity, setDeviceIdentity] = useState<DeviceIdentity>(() => loadDeviceIdentity());
   const [adminConfig, setAdminConfig] = useState<AdminConfig>(() => loadAdminConfig());
   const [inventory, setInventory] = useState<InventoryState>(() => loadInventory());
+  const [vaccinations, setVaccinations] = useState<VaccinationMap>(() => loadVaccinations());
   const [notifications, setNotifications] = useState<AppNotificationItem[]>(() =>
     loadNotifications()
   );
@@ -252,6 +263,45 @@ export function App() {
     const last = getLastFeedInfo(entries);
     void scheduleNextFeedReminder(last.entry?.timestamp ?? null, profile);
   }, [entries, profile]);
+
+  // Persist vaccinations and schedule/trigger vaccination day reminder notifications
+  const alertedVaccineDayRef = useRef<string>('');
+  useEffect(() => {
+    saveVaccinations(vaccinations);
+    if (!profile.birthDate) {
+      void scheduleNextVaccinationReminder(profile.name, '', [], null);
+      return;
+    }
+
+    const now = new Date(nowMs);
+    const items = getVaccinationScheduleWithStatus(profile.birthDate, vaccinations, now);
+    const nextDue = getNextDueVaccination(items);
+    if (nextDue) {
+      void scheduleNextVaccinationReminder(
+        profile.name,
+        nextDue.milestone.ageLabel,
+        nextDue.milestone.vaccines,
+        nextDue.dueDate
+      );
+    }
+
+    const dueTodayItems = items.filter((item) => item.status === 'due_today');
+    if (dueTodayItems.length > 0) {
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const key = `${dueTodayItems.map((i) => i.milestone.id).join(',')}_${todayStr}`;
+      if (alertedVaccineDayRef.current !== key) {
+        alertedVaccineDayRef.current = key;
+        const first = dueTodayItems[0];
+        const childLabel = profile.name.trim() || 'Baby';
+        pushAppAlert(
+          'vaccine_reminder',
+          `Vaccination Due Today (${first.milestone.ageLabel})`,
+          `${childLabel}: ${first.milestone.vaccines.slice(0, 3).join(', ')}`,
+          true
+        );
+      }
+    }
+  }, [vaccinations, profile.birthDate, profile.name, nowMs, pushAppAlert]);
 
   const applyRemotePayload = useCallback(
     (remote: RemoteFamilyPayload, notifyOnNewPartnerEntries: boolean) => {
@@ -758,9 +808,39 @@ export function App() {
             entries={activeEntries}
             profile={profile}
             inventory={inventory}
+            vaccinations={vaccinations}
             nowMs={nowMs}
             onOpenStockSettings={() => setSettingsModalTab('stock')}
             onNavigateTab={setActiveTab}
+            onOpenVaccines={() => setActiveTab('vaccines')}
+          />
+        )}
+
+        {activeTab === 'vaccines' && (
+          <VaccinationView
+            profile={profile}
+            vaccinations={vaccinations}
+            nowMs={nowMs}
+            onMarkGiven={(milestoneId, givenDate) => {
+              setVaccinations((prev) => ({
+                ...prev,
+                [milestoneId]: {
+                  milestoneId,
+                  givenDate,
+                  updatedAt: new Date().toISOString(),
+                },
+              }));
+              notify('Vaccination marked as given');
+            }}
+            onClearGiven={(milestoneId) => {
+              setVaccinations((prev) => {
+                const next = { ...prev };
+                delete next[milestoneId];
+                return next;
+              });
+              notify('Vaccination record cleared');
+            }}
+            onOpenProfileSettings={() => setSettingsModalTab('profile')}
           />
         )}
 
@@ -892,6 +972,22 @@ export function App() {
                   <span>Sleep</span>
                   <span className="fab-action-icon chip-sleep">
                     <Moon size={16} />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="fab-action"
+                  onClick={() => {
+                    setActiveTab('vaccines');
+                    setQuickAddOpen(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  <span>Vaccines</span>
+                  <span className="fab-action-icon chip-sleep">
+                    <Syringe size={16} />
                   </span>
                 </button>
               </div>

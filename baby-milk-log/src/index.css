@@ -2376,3 +2376,232 @@ button {
   color: var(--surface);
   box-shadow: var(--shadow-md);
 }
+
+
+/* =========================================================
+   Vaccination Chart (Govt Mamta Card + IAP)
+   ========================================================= */
+.vax-home-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.vax-home-count {
+  font-size: 0.88rem;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--sleep-bg);
+  color: var(--sleep);
+  flex-shrink: 0;
+}
+
+.vax-next-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.vax-next-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vax-next-title {
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.vax-next-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.vax-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vax-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vax-card.is-given {
+  border-color: var(--diaper-border);
+  background: linear-gradient(160deg, var(--surface) 40%, var(--diaper-bg) 100%);
+}
+
+.vax-card.is-alert {
+  border-color: var(--nursing-border);
+  background: linear-gradient(160deg, var(--surface) 40%, var(--nursing-bg) 100%);
+}
+
+.vax-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vax-age-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vax-age-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  font-family: 'Nunito', sans-serif;
+}
+
+.vax-age-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.vax-track-tag {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  border: 1px solid var(--border);
+}
+
+.vax-track-tag.track-both {
+  background: var(--sleep-bg);
+  color: var(--sleep);
+  border-color: var(--sleep-border);
+}
+
+.vax-track-tag.track-govt {
+  background: var(--diaper-bg);
+  color: var(--diaper);
+  border-color: var(--diaper-border);
+}
+
+.vax-track-tag.track-iap {
+  background: var(--bottle-bg);
+  color: var(--bottle);
+  border-color: var(--bottle-border);
+}
+
+.vax-due-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.vax-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.vax-status-pill.given {
+  background: var(--diaper-bg);
+  color: var(--diaper);
+  border-color: var(--diaper-border);
+}
+
+.vax-status-pill.due_today,
+.vax-status-pill.overdue {
+  background: var(--nursing-bg);
+  color: var(--nursing);
+  border-color: var(--nursing-border);
+}
+
+.vax-status-pill.due_soon {
+  background: var(--bottle-bg);
+  color: var(--bottle);
+  border-color: var(--bottle-border);
+}
+
+.vax-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vax-chip {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.vax-chip.given {
+  background: var(--surface);
+  border-color: var(--diaper-border);
+}
+
+.vax-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vax-date-input {
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+}
+
+.vax-mark-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 999px;
+  padding: 7px 14px;
+  background: var(--diaper);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  transition: opacity 0.15s ease;
+}
+
+.vax-mark-btn:hover {
+  opacity: 0.9;
+}
