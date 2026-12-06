@@ -1,11 +1,14 @@
 import {
   AlertTriangle,
+  ArrowUpRight,
   Clock,
   Droplets,
   HeartHandshake,
   Milk,
   Moon,
   Package,
+  Sparkles,
+  TrendingUp,
   Users,
 } from 'lucide-react';
 import type { BabyProfile, InventoryState, LogEntry } from '../types';
@@ -16,8 +19,8 @@ import {
   formatTimeAgo,
   formatVolume,
   getLocalDateKey,
-  mlToOz,
 } from '../utils/format';
+import { InsightsGraphs } from './InsightsGraphs';
 import {
   getEffectiveReminderHours,
   getPersonalizedFormulaSuggestion,
@@ -30,12 +33,15 @@ import {
   getSummaryForDate,
 } from '../utils/stats';
 
+type QuickTab = 'nursing' | 'bottle' | 'diaper' | 'sleep';
+
 interface DashboardViewProps {
   entries: LogEntry[];
   profile: BabyProfile;
   inventory: InventoryState;
   nowMs: number;
   onOpenStockSettings: () => void;
+  onNavigateTab?: (tab: QuickTab) => void;
 }
 
 export function DashboardView({
@@ -44,6 +50,7 @@ export function DashboardView({
   inventory,
   nowMs,
   onOpenStockSettings,
+  onNavigateTab,
 }: DashboardViewProps) {
   const activeEntries = entries.filter((e) => !e.deletedAt);
   const todayKey = getLocalDateKey(new Date(nowMs).toISOString());
@@ -57,7 +64,7 @@ export function DashboardView({
   const formulaLow = isFormulaLow(inventory);
   const formulaPct = getFormulaPercentLeft(inventory);
 
-  let lastFeedSummary = 'No feeds logged yet';
+  let lastFeedSummary = 'Tap Nurse or Bottle below to log your first feed';
   let reminderPercent = 0;
   let isDue = false;
   let nextFeedText = '';
@@ -97,57 +104,77 @@ export function DashboardView({
 
   const husbandCount = activeEntries.filter((e) => e.createdByRole === 'husband').length;
   const wifeCount = activeEntries.filter((e) => e.createdByRole === 'wife').length;
+  const totalParentLogs = husbandCount + wifeCount;
+  const husbandPct = totalParentLogs > 0 ? Math.round((husbandCount / totalParentLogs) * 100) : 50;
 
-  const maxFeeds = Math.max(1, ...trends.map((t) => t.feedCount));
-  const maxNursing = Math.max(1, ...trends.map((t) => t.nursingMinutes));
-  const maxBottle = Math.max(1, ...trends.map((t) => t.bottleMl));
-  const maxSleep = Math.max(1, ...trends.map((t) => t.sleepMinutes));
+  const feedsGoalPct = Math.min(
+    100,
+    Math.round((today.feedCount / Math.max(1, stageGuide.feedsPerDay)) * 100)
+  );
+  const diaperMeterPct =
+    inventory.diaperCount <= 0
+      ? 0
+      : Math.min(
+          100,
+          Math.round((inventory.diaperCount / Math.max(20, inventory.diaperLowThreshold * 5)) * 100)
+        );
+  const formulaMeterPct = inventory.formulaTinGrams > 0 ? Math.min(100, Math.max(0, formulaPct)) : 0;
 
   return (
-    <div className="form-stack">
+    <div className="dashboard-stack">
       {(diaperLow || formulaLow) && (
-        <div className="form-stack" style={{ gap: 8 }}>
+        <div className="dashboard-alerts">
           {diaperLow && (
             <button
               type="button"
-              className="alert-banner danger"
+              className="alert-banner danger alert-elevated"
               onClick={onOpenStockSettings}
             >
-              <AlertTriangle size={18} />
-              <span>
+              <span className="alert-icon-badge">
+                <AlertTriangle size={16} />
+              </span>
+              <span className="alert-copy">
                 <strong>Buy Diapers Soon:</strong> Only {inventory.diaperCount} left in stock
                 (alert at ≤ {inventory.diaperLowThreshold}). Tap to restock.
               </span>
+              <ArrowUpRight size={16} className="alert-arrow" />
             </button>
           )}
           {formulaLow && (
             <button
               type="button"
-              className="alert-banner danger"
+              className="alert-banner danger alert-elevated"
               onClick={onOpenStockSettings}
             >
-              <AlertTriangle size={18} />
-              <span>
+              <span className="alert-icon-badge">
+                <AlertTriangle size={16} />
+              </span>
+              <span className="alert-copy">
                 <strong>Buy Milk Powder Soon:</strong> Only {formulaPct}% (
                 {Math.round(inventory.formulaRemainingGrams)} g) left. Tap to restock.
               </span>
+              <ArrowUpRight size={16} className="alert-arrow" />
             </button>
           )}
         </div>
       )}
 
       {/* Today Status + Age-Based Feed Reminder */}
-      <section className="card hero-card" aria-label="Today summary">
+      <section className="card hero-card hero-premium" aria-label="Today summary">
+        <div className="hero-glow" aria-hidden="true" />
         <div className="hero-top">
-          <div style={{ minWidth: 0 }}>
-            <div className="hero-label">Last Feed</div>
-            <div className="hero-time">
+          <div style={{ minWidth: 0, flex: '1 1 200px' }}>
+            <div className="hero-label-row">
+              <span className={`live-dot ${isDue ? 'due' : ''}`} aria-hidden="true" />
+              <span className="hero-label">Last Feed</span>
+            </div>
+            <div className="hero-time hero-time-lg">
               {lastFeed.entry ? formatTimeAgo(lastFeed.entry.timestamp, nowMs) : 'Ready to start'}
             </div>
             <div className="hero-detail">{lastFeedSummary}</div>
           </div>
 
-          <div className="side-pill" title="Suggested starting side for next nursing session">
+          <div className="side-pill side-pill-elevated" title="Suggested starting side for next nursing session">
             <HeartHandshake size={15} />
             <span>
               Next side: <strong>{lastFeed.suggestedNextSide === 'left' ? 'Left' : 'Right'}</strong>
@@ -156,16 +183,18 @@ export function DashboardView({
         </div>
 
         {lastFeed.entry && (
-          <div className="reminder-bar-wrap">
+          <div className="reminder-bar-wrap reminder-card">
             <div className="reminder-bar-meta">
-              <span>
-                <Clock size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-                {nextFeedText}
-                {profile.reminderMode === 'auto' ? ` • Auto (${stageGuide.shortLabel})` : ''}
+              <span className="reminder-label-text">
+                <Clock size={13} />
+                <span>
+                  {nextFeedText}
+                  {profile.reminderMode === 'auto' ? ` • Auto (${stageGuide.shortLabel})` : ''}
+                </span>
               </span>
-              <span>{reminderPercent}%</span>
+              <span className={`reminder-pct-pill ${isDue ? 'due' : ''}`}>{reminderPercent}%</span>
             </div>
-            <div className="reminder-track">
+            <div className="reminder-track reminder-track-lg">
               <div
                 className={`reminder-fill ${isDue ? 'due' : ''}`}
                 style={{ width: `${reminderPercent}%` }}
@@ -174,37 +203,54 @@ export function DashboardView({
           </div>
         )}
 
-        <div className="stats-grid">
-          <div className="stat-tile">
-            <div className="stat-tile-label">
-              <Milk size={13} color="var(--nursing)" /> Feeds Today
-            </div>
-            <div className="stat-tile-value">
-              {today.feedCount}{' '}
-              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                / {stageGuide.feedsPerDay}
+        <div className="stats-grid dash-stats-grid">
+          <div className="stat-tile stat-tile-rich stat-nursing">
+            <div className="stat-tile-head">
+              <span className="stat-icon-chip chip-nursing">
+                <Sparkles size={14} />
               </span>
+              <span className="stat-tile-label">Feeds Today</span>
+            </div>
+            <div className="stat-tile-value tabular-nums">
+              {today.feedCount}{' '}
+              <span className="stat-tile-denom">/ {stageGuide.feedsPerDay}</span>
             </div>
             <div className="stat-tile-sub">
               {today.nursingCount} nurse • {today.bottleCount} bottle
             </div>
+            <div className="tile-micro-track">
+              <div
+                className="tile-micro-fill fill-nursing"
+                style={{ width: `${feedsGoalPct}%` }}
+              />
+            </div>
           </div>
 
-          <div className="stat-tile">
-            <div className="stat-tile-label">
-              <HeartHandshake size={13} color="var(--nursing)" /> Nursing
+          <div className="stat-tile stat-tile-rich stat-nursing-soft">
+            <div className="stat-tile-head">
+              <span className="stat-icon-chip chip-nursing">
+                <HeartHandshake size={14} />
+              </span>
+              <span className="stat-tile-label">Nursing</span>
             </div>
-            <div className="stat-tile-value">{formatDurationShort(today.nursingSeconds)}</div>
+            <div className="stat-tile-value tabular-nums">
+              {formatDurationShort(today.nursingSeconds)}
+            </div>
             <div className="stat-tile-sub">
-              {today.nursingCount} session{today.nursingCount === 1 ? '' : 's'}
+              {today.nursingCount} session{today.nursingCount === 1 ? '' : 's'} today
             </div>
           </div>
 
-          <div className="stat-tile">
-            <div className="stat-tile-label">
-              <Milk size={13} color="var(--bottle)" /> Bottle
+          <div className="stat-tile stat-tile-rich stat-bottle">
+            <div className="stat-tile-head">
+              <span className="stat-icon-chip chip-bottle">
+                <Milk size={14} />
+              </span>
+              <span className="stat-tile-label">Bottle</span>
             </div>
-            <div className="stat-tile-value">{formatVolume(today.bottleMl, profile.unit)}</div>
+            <div className="stat-tile-value tabular-nums">
+              {formatVolume(today.bottleMl, profile.unit)}
+            </div>
             <div className="stat-tile-sub">
               Guide:{' '}
               {profile.unit === 'oz'
@@ -213,13 +259,15 @@ export function DashboardView({
             </div>
           </div>
 
-          <div className="stat-tile">
-            <div className="stat-tile-label">
-              <Droplets size={13} color="var(--diaper)" /> Care
+          <div className="stat-tile stat-tile-rich stat-care">
+            <div className="stat-tile-head">
+              <span className="stat-icon-chip chip-diaper">
+                <Droplets size={14} />
+              </span>
+              <span className="stat-tile-label">Care</span>
             </div>
-            <div className="stat-tile-value">
-              {today.diaperCount}{' '}
-              <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>diapers</span>
+            <div className="stat-tile-value tabular-nums">
+              {today.diaperCount} <span className="stat-tile-denom">diapers</span>
             </div>
             <div className="stat-tile-sub">
               <Moon size={11} style={{ verticalAlign: '-1px', marginRight: 3 }} />
@@ -229,26 +277,94 @@ export function DashboardView({
         </div>
       </section>
 
+      {/* Quick Log Strip */}
+      {onNavigateTab && (
+        <section className="quick-log-grid" aria-label="Quick log shortcuts">
+          <button
+            type="button"
+            className="quick-log-btn quick-nursing"
+            onClick={() => onNavigateTab('nursing')}
+          >
+            <span className="quick-log-icon chip-nursing">
+              <HeartHandshake size={18} />
+            </span>
+            <span className="quick-log-title">Nurse</span>
+            <span className="quick-log-sub">Timer &amp; side</span>
+          </button>
+
+          <button
+            type="button"
+            className="quick-log-btn quick-bottle"
+            onClick={() => onNavigateTab('bottle')}
+          >
+            <span className="quick-log-icon chip-bottle">
+              <Milk size={18} />
+            </span>
+            <span className="quick-log-title">Bottle</span>
+            <span className="quick-log-sub">
+              {profile.unit === 'oz'
+                ? `${suggestion.suggestedOz} oz`
+                : `${suggestion.suggestedMl} ml`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="quick-log-btn quick-diaper"
+            onClick={() => onNavigateTab('diaper')}
+          >
+            <span className="quick-log-icon chip-diaper">
+              <Droplets size={18} />
+            </span>
+            <span className="quick-log-title">Diaper</span>
+            <span className="quick-log-sub">{inventory.diaperCount} left</span>
+          </button>
+
+          <button
+            type="button"
+            className="quick-log-btn quick-sleep"
+            onClick={() => onNavigateTab('sleep')}
+          >
+            <span className="quick-log-icon chip-sleep">
+              <Moon size={18} />
+            </span>
+            <span className="quick-log-title">Sleep</span>
+            <span className="quick-log-sub">Nap &amp; night</span>
+          </button>
+        </section>
+      )}
+
       {/* Diaper & Milk Powder Stock Snapshot */}
-      <section className="card" aria-label="Stock levels">
-        <div className="section-header" style={{ marginBottom: 10 }}>
-          <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Package size={18} />
+      <section className="card stock-card" aria-label="Stock levels">
+        <div className="section-header" style={{ marginBottom: 12 }}>
+          <h2 className="section-title section-title-with-icon">
+            <span className="section-icon-pill">
+              <Package size={16} />
+            </span>
             Diaper &amp; Milk Powder Stock
           </h2>
-          <button type="button" className="text-link-btn" onClick={onOpenStockSettings}>
+          <button type="button" className="pill-action-btn" onClick={onOpenStockSettings}>
             Manage Stock
           </button>
         </div>
 
         <div className="form-row-2">
-          <div className={`stat-tile ${diaperLow ? 'tile-danger' : ''}`}>
-            <div className="stat-tile-label">
-              <Droplets size={13} color="var(--diaper)" /> Diapers Left
+          <div className={`stat-tile stock-tile ${diaperLow ? 'tile-danger' : ''}`}>
+            <div className="stock-tile-top">
+              <span className="stat-icon-chip chip-diaper">
+                <Droplets size={14} />
+              </span>
+              <span className="stat-tile-label">Diapers Left</span>
+              {diaperLow && <span className="stock-status-badge low">Low</span>}
             </div>
-            <div className="stat-tile-value">
-              {inventory.diaperCount}{' '}
-              <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>pcs</span>
+            <div className="stat-tile-value tabular-nums">
+              {inventory.diaperCount} <span className="stat-tile-denom">pcs</span>
+            </div>
+            <div className="stock-meter-track">
+              <div
+                className={`stock-meter-fill ${diaperLow ? 'low' : 'healthy-diaper'}`}
+                style={{ width: `${diaperMeterPct}%` }}
+              />
             </div>
             <div className="stat-tile-sub">
               {diaperLow
@@ -257,12 +373,22 @@ export function DashboardView({
             </div>
           </div>
 
-          <div className={`stat-tile ${formulaLow ? 'tile-danger' : ''}`}>
-            <div className="stat-tile-label">
-              <Milk size={13} color="var(--bottle)" /> Milk Powder Left
+          <div className={`stat-tile stock-tile ${formulaLow ? 'tile-danger' : ''}`}>
+            <div className="stock-tile-top">
+              <span className="stat-icon-chip chip-bottle">
+                <Milk size={14} />
+              </span>
+              <span className="stat-tile-label">Milk Powder Left</span>
+              {formulaLow && <span className="stock-status-badge low">Low</span>}
             </div>
-            <div className="stat-tile-value">
+            <div className="stat-tile-value tabular-nums">
               {inventory.formulaTinGrams > 0 ? `${formulaPct}%` : 'Not set'}
+            </div>
+            <div className="stock-meter-track">
+              <div
+                className={`stock-meter-fill ${formulaLow ? 'low' : 'healthy-bottle'}`}
+                style={{ width: `${formulaMeterPct}%` }}
+              />
             </div>
             <div className="stat-tile-sub">
               {inventory.formulaTinGrams > 0
@@ -274,125 +400,59 @@ export function DashboardView({
       </section>
 
       {/* Unified All-in-One 7-Day Insights */}
-      <section className="card" aria-label="All insights together">
-        <div className="section-header">
-          <h2 className="section-title">7-Day All Insights</h2>
-          <span className="hero-detail">
+      <section className="card insights-card" aria-label="All insights together">
+        <div className="section-header" style={{ marginBottom: 14 }}>
+          <h2 className="section-title section-title-with-icon">
+            <span className="section-icon-pill chip-sleep">
+              <TrendingUp size={16} />
+            </span>
+            7-Day All Insights
+          </h2>
+          <span className="avg-gap-pill">
+            <Clock size={12} />
             Avg gap: {avgInterval ? formatMinutesShort(avgInterval) : '—'}
           </span>
         </div>
 
-        <div className="stats-grid" style={{ marginBottom: 12 }}>
-          <div className="stat-tile">
+        <div className="stats-grid dash-stats-grid" style={{ marginBottom: 14 }}>
+          <div className="stat-tile insight-pill-tile tone-accent">
             <div className="stat-tile-label">Avg Feeds</div>
-            <div className="stat-tile-value">{avgFeeds}/d</div>
+            <div className="stat-tile-value tabular-nums">{avgFeeds}/d</div>
           </div>
-          <div className="stat-tile">
+          <div className="stat-tile insight-pill-tile tone-nursing">
             <div className="stat-tile-label">Avg Nursing</div>
-            <div className="stat-tile-value">{avgNursingMin}m</div>
+            <div className="stat-tile-value tabular-nums">{avgNursingMin}m</div>
           </div>
-          <div className="stat-tile">
+          <div className="stat-tile insight-pill-tile tone-bottle">
             <div className="stat-tile-label">Avg Bottle</div>
-            <div className="stat-tile-value">{formatVolume(avgBottleMl, profile.unit)}</div>
+            <div className="stat-tile-value tabular-nums">
+              {formatVolume(avgBottleMl, profile.unit)}
+            </div>
           </div>
-          <div className="stat-tile">
+          <div className="stat-tile insight-pill-tile tone-sleep">
             <div className="stat-tile-label">Avg Sleep / Diaper</div>
-            <div className="stat-tile-value">{formatMinutesShort(avgSleepMin)}</div>
+            <div className="stat-tile-value tabular-nums">{formatMinutesShort(avgSleepMin)}</div>
             <div className="stat-tile-sub">{avgDiapers} diapers/d</div>
           </div>
         </div>
 
-        <div className="guide-table-wrap" style={{ marginTop: 0 }}>
-          <table className="guide-table" aria-label="7-day combined baby activity table">
-            <thead>
-              <tr>
-                <th>Day</th>
-                <th>Feeds</th>
-                <th>Nursing</th>
-                <th>Bottle</th>
-                <th>Diapers</th>
-                <th>Sleep</th>
-              </tr>
-            </thead>
-            <tbody>
-              {trends.map((d) => (
-                <tr key={d.dateKey} className={d.shortLabel === 'Today' ? 'current-stage' : undefined}>
-                  <td>{d.shortLabel}</td>
-                  <td>
-                    <div className="mini-bar-cell">
-                      <span>{d.feedCount}</span>
-                      <div className="mini-bar-track">
-                        <div
-                          className="mini-bar-fill"
-                          style={{
-                            width: `${Math.round((d.feedCount / maxFeeds) * 100)}%`,
-                            backgroundColor: 'var(--accent)',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <div className="mini-bar-cell">
-                      <span>{d.nursingMinutes}m</span>
-                      <div className="mini-bar-track">
-                        <div
-                          className="mini-bar-fill"
-                          style={{
-                            width: `${Math.round((d.nursingMinutes / maxNursing) * 100)}%`,
-                            backgroundColor: 'var(--nursing)',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <div className="mini-bar-cell">
-                      <span>
-                        {profile.unit === 'oz' ? `${mlToOz(d.bottleMl)}oz` : `${d.bottleMl}ml`}
-                      </span>
-                      <div className="mini-bar-track">
-                        <div
-                          className="mini-bar-fill"
-                          style={{
-                            width: `${Math.round((d.bottleMl / maxBottle) * 100)}%`,
-                            backgroundColor: 'var(--bottle)',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                  <td>{d.diaperCount}</td>
-                  <td>
-                    <div className="mini-bar-cell">
-                      <span>{formatMinutesShort(d.sleepMinutes)}</span>
-                      <div className="mini-bar-track">
-                        <div
-                          className="mini-bar-fill"
-                          style={{
-                            width: `${Math.round((d.sleepMinutes / maxSleep) * 100)}%`,
-                            backgroundColor: 'var(--sleep)',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {/* Interactive 7-Day Graphs */}
+        <InsightsGraphs trends={trends} unit={profile.unit} />
 
-        {(husbandCount > 0 || wifeCount > 0) && (
-          <div
-            className="hero-detail"
-            style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <Users size={14} />
-            <span>
-              Logs by parent: <strong>Husband {husbandCount}</strong> •{' '}
-              <strong>Wife {wifeCount}</strong>
-            </span>
+        {totalParentLogs > 0 && (
+          <div className="parent-split-card">
+            <div className="parent-split-head">
+              <span className="parent-split-label">
+                <Users size={14} />
+                <span>Parent Contributions</span>
+              </span>
+              <span className="parent-split-counts tabular-nums">
+                <strong>Husband {husbandCount}</strong> • <strong>Wife {wifeCount}</strong>
+              </span>
+            </div>
+            <div className="parent-split-track" aria-hidden="true">
+              <div className="parent-split-husband" style={{ width: `${husbandPct}%` }} />
+            </div>
           </div>
         )}
       </section>

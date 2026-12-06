@@ -757,6 +757,7 @@ export function App() {
             inventory={inventory}
             nowMs={nowMs}
             onOpenStockSettings={() => setSettingsModalTab('stock')}
+            onNavigateTab={setActiveTab}
           />
         )}
 
