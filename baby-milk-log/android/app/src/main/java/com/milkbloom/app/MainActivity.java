@@ -16,6 +16,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
         // Classic boxed layout: solid black notification/status bar at top,
         // solid black navigation bar at bottom, white system icons on both.
         EdgeToEdge.enable(
@@ -23,7 +25,6 @@ public class MainActivity extends BridgeActivity {
             SystemBarStyle.dark(Color.BLACK),
             SystemBarStyle.dark(Color.BLACK)
         );
-        super.onCreate(savedInstanceState);
 
         Window window = getWindow();
         if (window != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -43,7 +44,6 @@ public class MainActivity extends BridgeActivity {
                 v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
                 return WindowInsetsCompat.CONSUMED;
             });
-            ViewCompat.requestApplyInsets(root);
         }
     }
 }
