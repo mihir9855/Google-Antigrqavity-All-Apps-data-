@@ -1112,7 +1112,7 @@ button {
   background: var(--surface);
   border-top: 1px solid var(--border);
   box-shadow: 0 -4px 18px rgba(42, 33, 28, 0.08);
-  padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 6px 8px;
 }
 
 .bottom-nav-inner {
@@ -2304,8 +2304,8 @@ button {
 
 .fab-container {
   position: fixed;
-  right: 18px;
-  bottom: 84px;
+  right: 16px;
+  bottom: 76px;
   z-index: 45;
   display: flex;
   flex-direction: column;
