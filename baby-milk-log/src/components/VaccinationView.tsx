@@ -13,7 +13,6 @@ import {
   getNextDueVaccination,
   getVaccinationScheduleWithStatus,
   type VaccineMilestoneWithStatus,
-  type VaccineTrackFilter,
 } from '../utils/vaccinations';
 
 type VaccineFilter = 'all' | 'pending' | 'given';
@@ -60,13 +59,12 @@ export function VaccinationView({
   onClearGiven,
   onOpenProfileSettings,
 }: VaccinationViewProps) {
-  const [trackFilter, setTrackFilter] = useState<VaccineTrackFilter>('both');
   const [filter, setFilter] = useState<VaccineFilter>('all');
   const [customDates, setCustomDates] = useState<Record<string, string>>({});
 
   const now = new Date(nowMs);
   const todayYmd = getTodayYmd(nowMs);
-  const items = getVaccinationScheduleWithStatus(profile.birthDate, vaccinations, now, trackFilter);
+  const items = getVaccinationScheduleWithStatus(profile.birthDate, vaccinations, now, 'both');
   const completedCount = items.filter((i) => i.status === 'given').length;
   const nextDue = getNextDueVaccination(items);
   const progressPct = Math.round((completedCount / Math.max(1, items.length)) * 100);
@@ -145,12 +143,7 @@ export function VaccinationView({
                   {nextDue.dueDate ? `• Due ${formatVaccineDate(nextDue.dueDate)}` : ''}
                 </div>
                 <div className="vax-next-sub">
-                  {(trackFilter === 'govt' && nextDue.milestone.govtVaccines
-                    ? nextDue.milestone.govtVaccines
-                    : trackFilter === 'iap' && nextDue.milestone.iapVaccines
-                      ? nextDue.milestone.iapVaccines
-                      : nextDue.milestone.vaccines
-                  ).join(' • ')}
+                  {nextDue.milestone.vaccines.join(' • ')}
                 </div>
               </div>
             </div>
@@ -160,28 +153,6 @@ export function VaccinationView({
           </div>
         )}
       </section>
-
-      {/* Schedule Track Switcher (Matched Both / Govt Mamta Card / Private IAP) */}
-      <div className="graph-filter-row" role="tablist" aria-label="Vaccination schedule source">
-        {(
-          [
-            { id: 'both', label: 'Matched (Both)' },
-            { id: 'govt', label: 'Govt (Mamta Card)' },
-            { id: 'iap', label: 'Private (IAP)' },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={trackFilter === tab.id}
-            className={`graph-filter-pill ${trackFilter === tab.id ? 'active' : ''}`}
-            onClick={() => setTrackFilter(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
 
       {/* Status Filter Pills */}
       <div className="graph-filter-row" role="tablist" aria-label="Filter vaccinations">
@@ -211,12 +182,13 @@ export function VaccinationView({
           const m = item.milestone;
           const isGiven = item.status === 'given';
           const inputDate = customDates[m.id] ?? item.record?.givenDate ?? todayYmd;
-          const displayVaccines =
-            trackFilter === 'govt' && m.govtVaccines
-              ? m.govtVaccines
-              : trackFilter === 'iap' && m.iapVaccines
-                ? m.iapVaccines
-                : m.vaccines;
+          const displayVaccines = m.vaccines;
+          const availabilityText =
+            m.track === 'both'
+              ? 'Available in Govt & Private'
+              : m.track === 'govt'
+                ? 'Available in Govt (Mamta Card)'
+                : 'Available in Private Only';
 
           return (
             <article
@@ -230,14 +202,14 @@ export function VaccinationView({
                   <div className="vax-age-row">
                     <span className="vax-age-title">{m.ageLabel}</span>
                     {m.ageSubLabel && <span className="vax-age-sub">({m.ageSubLabel})</span>}
-                    <span className={`vax-track-tag track-${m.track}`}>
-                      {m.track === 'both' ? 'Govt + IAP' : m.track === 'govt' ? 'Govt' : 'IAP'}
-                    </span>
                   </div>
-                  <div className="vax-due-meta">
-                    <Clock size={12} />
-                    <span>
+                  <div className="vax-due-meta" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <Clock size={12} />
                       Due On: <strong>{formatVaccineDate(item.dueDate)}</strong>
+                    </span>
+                    <span className={`vax-track-tag track-${m.track}`}>
+                      {availabilityText}
                     </span>
                   </div>
                 </div>
