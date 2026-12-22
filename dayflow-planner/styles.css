@@ -46,6 +46,11 @@ body {
   margin: 0;
   padding: 0;
   background-color: var(--background);
+  background-image:
+    radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 40%),
+    radial-gradient(circle at 88% 85%, color-mix(in srgb, var(--success) 14%, transparent), transparent 38%),
+    radial-gradient(circle at 75% 22%, color-mix(in srgb, var(--chart-4) 10%, transparent), transparent 34%);
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
   font-size: 14px;
@@ -63,10 +68,27 @@ body {
 }
 
 .card {
-  background-color: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
+  background-color: color-mix(in srgb, var(--card) 78%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in srgb, var(--border) 78%, rgba(255, 255, 255, 0.25));
+  border-radius: 16px;
+  box-shadow:
+    0 18px 40px -16px rgba(15, 23, 42, 0.16),
+    0 4px 12px -4px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .tab-btn, .subtle-btn, .primary-btn, .check-btn, .cal-day, .heatmap-cell {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 .header-card {
