@@ -47,7 +47,7 @@
     dt.setDate(dt.getDate() + (day === 0 ? -6 : 1 - day)); return toKey(dt);
   }
   function fmtFullDate(key) {
-    return fromKey(key).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
+    return fromKey(key).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   }
   function fmtShortDate(key) {
     return fromKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });

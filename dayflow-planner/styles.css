@@ -48,6 +48,7 @@
 html, body {
   margin: 0;
   padding: 0;
+  overflow-x: hidden;
   overscroll-behavior-y: contain;
 }
 
@@ -459,7 +460,12 @@ body {
 .progress-fill { height: 100%; background: var(--success); border-radius: 999px; transition: width 260ms ease; }
 
 .task-form { display: flex; flex-wrap: wrap; gap: 8px; }
-.task-form input { flex: 1; min-width: 150px; }
+.task-form input { flex: 1 1 100%; min-width: 0; }
+.task-form select { flex: 1 1 auto; min-width: 0; }
+@media (min-width: 480px) {
+  .task-form input { flex: 1 1 160px; }
+  .task-form select { flex: 0 0 auto; }
+}
 
 .task-item {
   display: flex; align-items: center; gap: 10px;
