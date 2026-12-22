@@ -1,0 +1,20 @@
+{
+  "name": "Dayflow — Planner, Habits & Calendar",
+  "short_name": "Dayflow",
+  "description": "All-in-one daily planner, hourly time-blocker, and habit streak tracker built for Android.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0d1117",
+  "theme_color": "#2563eb",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
