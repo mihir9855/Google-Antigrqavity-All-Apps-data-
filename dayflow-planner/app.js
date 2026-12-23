@@ -1,6 +1,6 @@
 (function () {
-  const STORAGE_KEY = 'dayflow_original_v1';
-  const THEME_KEY = 'dayflow_palette';
+  const STORAGE_KEY = 'dayflow_original_v2';
+  const DESIGN_KEY = 'dayflow_design_opts';
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -11,6 +11,8 @@
     { id: 'ocean',      name: 'Midnight Ocean',  bar: 'linear-gradient(90deg, #0b1922, #1f5469, #67d0e0)', meta: '#0c1b24' },
     { id: 'terracotta', name: 'Warm Terracotta', bar: 'linear-gradient(90deg, #b85c42, #dfa891, #f3c474)', meta: '#f8f3ee' },
     { id: 'blush',      name: 'Soft Blush',      bar: 'linear-gradient(90deg, #b85d79, #e3a7bb, #f2927a)', meta: '#faf6f4' },
+    { id: 'amoled',     name: 'AMOLED Black',    bar: 'linear-gradient(90deg, #000000, #1f5443, #6ec6a4)', meta: '#000000' },
+    { id: 'sand',       name: 'Morning Sand',    bar: 'linear-gradient(90deg, #2c2c2a, #b5ab99, #f6f4ef)', meta: '#f6f4ef' },
   ];
 
   const PASTELS = [
@@ -23,35 +25,63 @@
   ];
 
   const IDEAS_LIBRARY = [
-    { name: 'Morning sunlight', sub: '10 min outside', category: 'Health', pastel: 2 },
-    { name: 'Vitamin D + water', sub: 'After breakfast', category: 'Health', pastel: 0 },
-    { name: 'Stretch & posture', sub: '15 min flow', category: 'Health', pastel: 1 },
-    { name: 'No-spend day', sub: 'Mindful wallet', category: 'Money', pastel: 5 },
-    { name: 'Track expenses', sub: '2 min log', category: 'Money', pastel: 4 },
-    { name: 'Learn 1 skill', sub: '25 min focus', category: 'Mind', pastel: 3 },
-    { name: 'Gratitude list', sub: '3 quiet lines', category: 'Mind', pastel: 0 },
-    { name: 'Digital sunset', sub: 'Screens off 10:30', category: 'Mind', pastel: 1 },
+    { name: 'Morning sunlight',  sub: '10 min outside',   category: 'Health', pastel: 2 },
+    { name: 'Vitamin D + water', sub: 'After breakfast',  category: 'Health', pastel: 0 },
+    { name: 'Stretch & posture', sub: '15 min flow',      category: 'Health', pastel: 1 },
+    { name: 'Deep breathing',    sub: '5 quiet minutes',  category: 'Health', pastel: 0 },
+    { name: 'Learn 1 skill',     sub: '25 min focus',     category: 'Growth', pastel: 3 },
+    { name: 'Plan tomorrow',     sub: '3 top priorities', category: 'Growth', pastel: 5 },
+    { name: 'Gratitude list',    sub: '3 quiet lines',    category: 'Mind',   pastel: 4 },
+    { name: 'Digital sunset',    sub: 'Screens off 10:30', category: 'Mind',  pastel: 1 },
   ];
 
   const LIFE_AREAS = [
     { key: 'health',   label: 'Health',   color: '#4f8f73' },
     { key: 'mind',     label: 'Mind',     color: '#8e71bd' },
-    { key: 'money',    label: 'Money',    color: '#c98845' },
+    { key: 'growth',   label: 'Growth',   color: '#c98845' },
     { key: 'travel',   label: 'Travel',   color: '#5e99c9' },
     { key: 'creative', label: 'Creative', color: '#c06b82' },
   ];
 
+  const HOME_SECTIONS = [
+    { key: 'energy',    label: 'Energy Chart' },
+    { key: 'balance',   label: 'Life Balance Chart' },
+    { key: 'heatmap',   label: 'Consistency Heatmap' },
+    { key: 'countdown', label: 'Countdown Card' },
+    { key: 'letter',    label: 'Weekly Letter' },
+    { key: 'vision',    label: 'Vision Board' },
+  ];
+
   const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
 
-  function applyTheme(id) {
-    const valid = THEMES.some((t) => t.id === id) ? id : 'sage';
-    document.documentElement.setAttribute('data-theme', valid);
-    const meta = document.getElementById('themeColorMeta');
-    const info = THEMES.find((t) => t.id === valid);
-    if (meta && info) meta.setAttribute('content', info.meta);
-    localStorage.setItem(THEME_KEY, valid);
+  function loadDesign() {
+    const defaults = {
+      theme: 'sage',
+      font: 'serif',
+      density: 'cozy',
+      sections: { energy: true, balance: true, heatmap: true, countdown: true, letter: true, vision: true },
+    };
+    try {
+      const p = JSON.parse(localStorage.getItem(DESIGN_KEY) || 'null');
+      if (p) return { ...defaults, ...p, sections: { ...defaults.sections, ...(p.sections || {}) } };
+    } catch (e) {}
+    return defaults;
   }
-  applyTheme(localStorage.getItem(THEME_KEY) || 'sage');
+
+  let design = loadDesign();
+
+  function applyDesign() {
+    const validTheme = THEMES.some((t) => t.id === design.theme) ? design.theme : 'sage';
+    design.theme = validTheme;
+    document.documentElement.setAttribute('data-theme', validTheme);
+    document.documentElement.setAttribute('data-font', design.font || 'serif');
+    document.documentElement.setAttribute('data-density', design.density || 'cozy');
+    const meta = document.getElementById('themeColorMeta');
+    const info = THEMES.find((t) => t.id === validTheme);
+    if (meta && info) meta.setAttribute('content', info.meta);
+    try { localStorage.setItem(DESIGN_KEY, JSON.stringify(design)); } catch (e) {}
+  }
+  applyDesign();
 
   function toKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   function fromKey(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
@@ -88,33 +118,27 @@
       xp: 80,
       habitCat: 'All',
       countdown: { title: 'Goa getaway', date: addDays(TODAY, 47) },
-      energy: [68, 74, 80, 62, 76, 84, 72], // Mon-Sun %
-      balance: { health: 82, mind: 74, money: 68, travel: 58, creative: 76 },
+      energy: [68, 74, 80, 62, 76, 84, 72],
+      balance: { health: 82, mind: 74, growth: 78, travel: 58, creative: 76 },
       habits: [
-        { id: 'h1', name: 'Drink water',      sub: '8 glasses',   category: 'Health', pastel: 1, log: l1 },
-        { id: 'h2', name: 'Morning walk',     sub: '30 minutes',  category: 'Health', pastel: 0, log: l2 },
-        { id: 'h3', name: 'Read 20 pages',    sub: 'Calm focus',  category: 'Mind',   pastel: 3, log: l3 },
-        { id: 'h4', name: 'Save / no-spend',  sub: 'Daily check', category: 'Money',  pastel: 2, log: l4 },
-        { id: 'h5', name: 'Call family',      sub: 'Check in',    category: 'Mind',   pastel: 4, log: l5 },
-        { id: 'h6', name: 'Journal 3 lines',  sub: 'Evening',     category: 'Mind',   pastel: 5, log: l6 },
+        { id: 'h1', name: 'Drink water',     sub: '8 glasses',   category: 'Health', pastel: 1, log: l1 },
+        { id: 'h2', name: 'Morning walk',    sub: '30 minutes',  category: 'Health', pastel: 0, log: l2 },
+        { id: 'h3', name: 'Read 20 pages',   sub: 'Calm focus',  category: 'Mind',   pastel: 3, log: l3 },
+        { id: 'h4', name: 'Plan tomorrow',   sub: 'Top 3 tasks', category: 'Growth', pastel: 2, log: l4 },
+        { id: 'h5', name: 'Call family',     sub: 'Check in',    category: 'Mind',   pastel: 4, log: l5 },
+        { id: 'h6', name: 'Journal 3 lines', sub: 'Evening',     category: 'Mind',   pastel: 5, log: l6 },
       ],
       goals: [
-        { id: 'g1', title: 'Meditate 100 times',     current: 42, target: 100, unit: 'sessions', color: '#4f8f73' },
+        { id: 'g1', title: 'Meditate 100 times',     current: 42, target: 100, unit: 'sessions',   color: '#4f8f73' },
         { id: 'g2', title: 'Launch my personal app', current: 4,  target: 5,   unit: 'milestones', color: '#c06b82' },
-        { id: 'g3', title: 'Save ₹50,000 goal',      current: 31, target: 50,  unit: 'k INR',    color: '#c98845' },
-      ],
-      moneyGoal: 50000,
-      transactions: [
-        { id: uid(), type: 'save',    label: 'Weekly savings transfer', amount: 4500, date: TODAY },
-        { id: uid(), type: 'expense', label: 'Coffee & groceries',      amount: 640,  date: TODAY },
-        { id: uid(), type: 'save',    label: 'Side project payout',     amount: 8000, date: addDays(TODAY, -3) },
+        { id: 'g3', title: 'Read 12 books this year', current: 5, target: 12,  unit: 'books',      color: '#c98845' },
       ],
       tasks: [
-        { id: uid(), date: TODAY, text: 'Morning sunlight & hydration',     slot: 'morning',   tag: 'health',   time: '07:30', done: true },
-        { id: uid(), date: TODAY, text: 'Deep work on personal project',    slot: 'morning',   tag: 'work',     time: '10:00', done: true },
-        { id: uid(), date: TODAY, text: 'Review week goals & budget log',   slot: 'afternoon', tag: 'money',    time: '14:00', done: false },
-        { id: uid(), date: TODAY, text: 'Walk & stretch break',             slot: 'afternoon', tag: 'health',   time: '17:30', done: false },
-        { id: uid(), date: TODAY, text: 'Read 20 pages & evening journal',  slot: 'evening',   tag: 'mind',     time: '21:15', done: false },
+        { id: uid(), date: TODAY, text: 'Morning sunlight & hydration',    slot: 'morning',   tag: 'health', done: true },
+        { id: uid(), date: TODAY, text: 'Deep work on personal project',   slot: 'morning',   tag: 'work',   done: true },
+        { id: uid(), date: TODAY, text: 'Review weekly goals & priorities', slot: 'afternoon', tag: 'growth', done: false },
+        { id: uid(), date: TODAY, text: 'Walk & stretch break',            slot: 'afternoon', tag: 'health', done: false },
+        { id: uid(), date: TODAY, text: 'Read 20 pages & evening journal', slot: 'evening',   tag: 'mind',   done: false },
       ],
       blocks: [
         { id: uid(), date: TODAY, title: 'Coffee & journaling', start: 7.5, duration: 0.5, done: true },
@@ -165,15 +189,12 @@
   }
 
   function polarBalanceSvg() {
-    const cx = 80, cy = 80, maxR = 64;
-    const step = (2 * Math.PI) / LIFE_AREAS.length;
+    const cx = 80, cy = 80, maxR = 64, step = (2 * Math.PI) / LIFE_AREAS.length;
     const slices = LIFE_AREAS.map((a, i) => {
       const val = Math.max(15, Math.min(100, state.balance[a.key] || 60));
       const r = (val / 100) * maxR;
       const a0 = i * step - Math.PI / 2, a1 = a0 + step - 0.04;
-      const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0);
-      const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
-      return `<path d="M${cx},${cy} L${x0},${y0} A${r},${r} 0 0,1 ${x1},${y1} Z" fill="${a.color}" opacity="0.82"/>`;
+      return `<path d="M${cx},${cy} L${cx + r * Math.cos(a0)},${cy + r * Math.sin(a0)} A${r},${r} 0 0,1 ${cx + r * Math.cos(a1)},${cy + r * Math.sin(a1)} Z" fill="${a.color}" opacity="0.82"/>`;
     }).join('');
     return `<svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Life balance chart">
       <circle cx="80" cy="80" r="64" fill="none" stroke="var(--border)" stroke-dasharray="3 3"/>
@@ -237,15 +258,77 @@
     if (activeTab === 'home') renderHome(main);
     else if (activeTab === 'today') renderToday(main);
     else if (activeTab === 'calendar') renderCalendar(main);
-    else renderGoalsMoney(main);
-    if (keepScroll) {
-      window.scrollTo({ top: prevY, behavior: 'instant' });
-    } else {
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    }
+    else renderGoalsDesign(main);
+    window.scrollTo({ top: keepScroll ? prevY : 0, behavior: 'instant' });
   }
 
-  // 1. HOME — Original blend of Reel 1 (Botanical Calm) + Reel 2 (Bento Energy/Balance/Letter)
+  function renderDesignControlsHtml() {
+    return `
+      <div class="option-group">
+        <span class="eyebrow">Color Theme</span>
+        <div class="theme-grid">
+          ${THEMES.map((t) => `
+            <button type="button" class="theme-swatch ${design.theme === t.id ? 'active' : ''}" data-pick-theme="${t.id}">
+              <span class="swatch-bar" style="background:${t.bar};"></span>
+              <span style="font-size:12.5px;font-weight:600;">${t.name}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="option-group">
+        <span class="eyebrow">Heading Font</span>
+        <div class="option-pills">
+          ${[['serif', 'Editorial Serif'], ['sans', 'Clean Sans'], ['rounded', 'Warm Rounded']].map(([id, lbl]) => `
+            <button type="button" class="opt-pill ${design.font === id ? 'active' : ''}" data-pick-font="${id}">${lbl}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="option-group">
+        <span class="eyebrow">Card Shape</span>
+        <div class="option-pills">
+          ${[['cozy', 'Cozy & Round'], ['compact', 'Crisp & Compact']].map(([id, lbl]) => `
+            <button type="button" class="opt-pill ${design.density === id ? 'active' : ''}" data-pick-density="${id}">${lbl}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="option-group">
+        <span class="eyebrow">Home Screen Sections</span>
+        <div class="toggle-list">
+          ${HOME_SECTIONS.map((s) => `
+            <button type="button" class="toggle-row ${design.sections[s.key] ? 'on' : ''}" data-toggle-sec="${s.key}">
+              <span>${s.label}</span>
+              <span class="toggle-switch" aria-hidden="true"></span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function bindDesignControls(root, after) {
+    root.querySelectorAll('[data-pick-theme]').forEach((b) => {
+      b.onclick = () => { design.theme = b.dataset.pickTheme; applyDesign(); if (after) after(); showToast('Theme updated'); };
+    });
+    root.querySelectorAll('[data-pick-font]').forEach((b) => {
+      b.onclick = () => { design.font = b.dataset.pickFont; applyDesign(); if (after) after(); };
+    });
+    root.querySelectorAll('[data-pick-density]').forEach((b) => {
+      b.onclick = () => { design.density = b.dataset.pickDensity; applyDesign(); if (after) after(); };
+    });
+    root.querySelectorAll('[data-toggle-sec]').forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.toggleSec;
+        design.sections[k] = !design.sections[k];
+        applyDesign();
+        if (after) after();
+      };
+    });
+  }
+
+  // 1. HOME
   function renderHome(c) {
     const doneH = state.habits.filter((h) => h.log[TODAY]).length;
     const totalH = state.habits.length;
@@ -254,9 +337,9 @@
     const avgEnergy = Math.round(state.energy.reduce((a, b) => a + b, 0) / state.energy.length);
     const weeksCols = window.innerWidth >= 700 ? 28 : 16;
     const hmDays = weeksCols * 7;
+    const sec = design.sections;
 
     c.innerHTML = `
-      <!-- Scenic Meadow Hero Banner -->
       <section class="hero-banner">
         ${heroArtSvg(doneH)}
         <div class="hero-top">
@@ -271,11 +354,10 @@
         </div>
         <div class="hero-bottom">
           <span class="hero-quote">"${esc(state.visionQuote)}"</span>
-          <button type="button" id="themeBtnHero" class="hero-palette-btn" title="Switch theme" aria-label="Switch color theme">🎨</button>
+          <button type="button" id="themeBtnHero" class="hero-palette-btn" title="Design options" aria-label="Design options">🎨</button>
         </div>
       </section>
 
-      <!-- Habits Card with Category Filter + Ideas Library -->
       <section class="soft-card card-pad">
         <div class="section-head">
           <div>
@@ -284,7 +366,7 @@
           </div>
           <div class="btn-group">
             <div class="dot-chain" aria-hidden="true">${state.habits.map((h) => `<span class="chain-dot ${h.log[TODAY] ? 'done' : ''}"></span>`).join('')}</div>
-            <button type="button" id="ideasBtn" class="btn-soft" style="min-height:34px;padding:0 11px;font-size:12px;">💡 Ideas</button>
+            <button type="button" id="ideasBtn" class="btn-soft" style="min-height:36px;padding:0 12px;font-size:12px;">💡 Ideas</button>
             <button type="button" id="addHabitBtn" class="circle-icon-btn" aria-label="New habit">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
             </button>
@@ -292,7 +374,7 @@
         </div>
 
         <div class="cat-chips">
-          ${['All', 'Health', 'Mind', 'Money'].map((cat) => `<button type="button" class="cat-chip ${state.habitCat === cat ? 'active' : ''}" data-hcat="${cat}">${cat}</button>`).join('')}
+          ${['All', 'Health', 'Mind', 'Growth'].map((cat) => `<button type="button" class="cat-chip ${state.habitCat === cat ? 'active' : ''}" data-hcat="${cat}">${cat}</button>`).join('')}
         </div>
 
         <div class="habits-grid">
@@ -300,7 +382,7 @@
             const p = PASTELS[h.pastel % PASTELS.length], done = !!h.log[TODAY], st = computeStreak(h);
             return `
               <button type="button" class="habit-tile ${done ? 'done' : ''}" data-hid="${h.id}"
-                style="--tile-bg:${p.bg};--tile-border:${p.border};--tile-wave:${p.wave};">
+                style="--tile-bg:${p.bg};--tile-border:${p.border};--tile-wave:${p.wave};border-radius:var(--tile-radius);">
                 <div class="habit-wave" style="height:${done ? '68%' : '18%'};">
                   <svg viewBox="0 0 200 16" preserveAspectRatio="none"><path d="M0 10 Q50 0 100 10 T200 10 L200 16 L0 16 Z" fill="${p.wave}"/></svg>
                 </div>
@@ -319,64 +401,60 @@
         </div>
       </section>
 
-      <!-- Bento Row: Energy (Reel 2) + Life Balance Polar Chart (Reel 2) -->
-      <div class="bento-2">
-        <section class="soft-card card-pad">
-          <div class="section-head">
-            <div>
-              <p class="eyebrow">Energy · This week</p>
-              <h2 class="tabular">${avgEnergy}%</h2>
-            </div>
-            <span class="muted">Tap a day</span>
-          </div>
-          <div class="energy-bars">
-            ${['M','T','W','T','F','S','S'].map((lbl, i) => `
-              <button type="button" class="e-col" data-energy-idx="${i}" title="${state.energy[i]}% energy">
-                <span class="e-track"><span class="e-fill" style="height:${state.energy[i]}%;"></span></span>
-                <span class="e-label">${lbl}</span>
-              </button>
-            `).join('')}
-          </div>
-        </section>
-
-        <section class="soft-card card-pad">
-          <div class="section-head">
-            <div>
-              <p class="eyebrow">Life Balance</p>
-              <h3>5 Core Pillars</h3>
-            </div>
-          </div>
-          <div class="balance-wrap">
-            ${polarBalanceSvg()}
-            <div class="balance-legend">
-              ${LIFE_AREAS.map((a) => `
-                <div class="bal-item">
-                  <span class="bal-left"><span class="bal-dot" style="background:${a.color};"></span>${a.label}</span>
-                  <strong class="tabular">${state.balance[a.key]}%</strong>
+      ${(sec.energy || sec.balance) ? `
+        <div class="${sec.energy && sec.balance ? 'bento-2' : 'stack'}">
+          ${sec.energy ? `
+            <section class="soft-card card-pad">
+              <div class="section-head">
+                <div><p class="eyebrow">Energy · This week</p><h2 class="tabular">${avgEnergy}%</h2></div>
+                <span class="muted">Tap a day</span>
+              </div>
+              <div class="energy-bars">
+                ${['M','T','W','T','F','S','S'].map((lbl, i) => `
+                  <button type="button" class="e-col" data-energy-idx="${i}" title="${state.energy[i]}% energy">
+                    <span class="e-track"><span class="e-fill" style="height:${state.energy[i]}%;"></span></span>
+                    <span class="e-label">${lbl}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+          ${sec.balance ? `
+            <section class="soft-card card-pad">
+              <div class="section-head"><div><p class="eyebrow">Life Balance</p><h3>5 Core Pillars</h3></div></div>
+              <div class="balance-wrap">
+                ${polarBalanceSvg()}
+                <div class="balance-legend">
+                  ${LIFE_AREAS.map((a) => `
+                    <div class="bal-item">
+                      <span class="bal-left"><span class="bal-dot" style="background:${a.color};"></span>${a.label}</span>
+                      <strong class="tabular">${state.balance[a.key]}%</strong>
+                    </div>
+                  `).join('')}
                 </div>
-              `).join('')}
+              </div>
+            </section>
+          ` : ''}
+        </div>
+      ` : ''}
+
+      ${sec.heatmap ? `
+        <section class="soft-card card-pad">
+          <div class="section-head"><h2>Consistency, last ${weeksCols} weeks</h2></div>
+          <div class="heatmap-scroll">
+            <div class="heatmap-matrix">
+              ${Array.from({ length: hmDays }, (_, i) => {
+                const d = addDays(TODAY, i - (hmDays - 1));
+                const cnt = state.habits.filter((h) => h.log[d]).length;
+                const r = totalH ? cnt / totalH : 0;
+                const lvl = r === 0 ? 0 : r < 0.34 ? 1 : r < 0.67 ? 2 : r < 1 ? 3 : 4;
+                return `<span class="hm-sq lvl-${lvl}" title="${d}: ${cnt}/${totalH}"></span>`;
+              }).join('')}
             </div>
           </div>
         </section>
-      </div>
+      ` : ''}
 
-      <!-- Consistency Heatmap -->
-      <section class="soft-card card-pad">
-        <div class="section-head"><h2>Consistency, last ${weeksCols} weeks</h2></div>
-        <div class="heatmap-scroll">
-          <div class="heatmap-matrix">
-            ${Array.from({ length: hmDays }, (_, i) => {
-              const d = addDays(TODAY, i - (hmDays - 1));
-              const cnt = state.habits.filter((h) => h.log[d]).length;
-              const r = totalH ? cnt / totalH : 0;
-              const lvl = r === 0 ? 0 : r < 0.34 ? 1 : r < 0.67 ? 2 : r < 1 ? 3 : 4;
-              return `<span class="hm-sq lvl-${lvl}" title="${d}: ${cnt}/${totalH}"></span>`;
-            }).join('')}
-          </div>
-        </div>
-      </section>
-
-      <!-- Goals with Circular Rings -->
       <section class="soft-card card-pad">
         <div class="section-head">
           <h2>Goals</h2>
@@ -398,43 +476,47 @@
         </div>
       </section>
 
-      <!-- Countdown Flip-Clock Card -->
-      <section class="countdown-card" id="editCdBtn" role="button" tabindex="0">
-        <div>
-          <p class="countdown-title">${esc(state.countdown.title)}</p>
-          <p class="countdown-date">${fmtDateNice(state.countdown.date)} ${fromKey(state.countdown.date).getFullYear()}</p>
-        </div>
-        <div class="flip-row">
-          ${cdDays.split('').map((d) => `<span class="flip-tile">${d}</span>`).join('')}
-          <span class="flip-unit">days</span>
-        </div>
-      </section>
+      ${sec.countdown ? `
+        <section class="countdown-card" id="editCdBtn" role="button" tabindex="0">
+          <div>
+            <p class="countdown-title">${esc(state.countdown.title)}</p>
+            <p class="countdown-date">${fmtDateNice(state.countdown.date)} ${fromKey(state.countdown.date).getFullYear()}</p>
+          </div>
+          <div class="flip-row">
+            ${cdDays.split('').map((d) => `<span class="flip-tile">${d}</span>`).join('')}
+            <span class="flip-unit">days</span>
+          </div>
+        </section>
+      ` : ''}
 
-      <!-- Weekly Motivational Letter (Reel 2) -->
-      <section class="soft-card card-pad">
-        <p class="eyebrow">Weekly Letter</p>
-        <p class="letter-body">You've kept a <strong>${overallStreak()}-day streak</strong> alive and bloomed <strong>${doneH} habits</strong> today. Small, quiet progress beats perfection every time — keep protecting your mornings and your peace.</p>
-        <p class="letter-sign">— Dayflow</p>
-      </section>
+      ${sec.letter ? `
+        <section class="soft-card card-pad">
+          <p class="eyebrow">Weekly Letter</p>
+          <p class="letter-body">You've kept a <strong>${overallStreak()}-day streak</strong> alive and bloomed <strong>${doneH} habits</strong> today. Small, quiet progress beats perfection every time — keep protecting your mornings and your peace.</p>
+          <p class="letter-sign">— Dayflow</p>
+        </section>
+      ` : ''}
 
-      <!-- Polaroid Vision Board (2x2 mobile, 4-col desktop, zero clipping) -->
-      <section class="soft-card card-pad">
-        <div class="section-head"><h2>Vision board</h2></div>
-        <div class="vision-board">
-          <div class="polaroid p1"><div class="polaroid-img" style="background:#f9e6d8;">☕</div><span class="polaroid-cap">Slow mornings</span></div>
-          <div class="polaroid p2"><div class="polaroid-img" style="background:#dcebf7;">🌊</div><span class="polaroid-cap">Rest & travel</span></div>
-          <div class="polaroid p3"><div class="polaroid-img" style="background:#e3f1e7;">🌿</div><span class="polaroid-cap">Stay grounded</span></div>
-          <div class="polaroid p4"><div class="polaroid-img" style="background:#f2e4ec;">✨</div><span class="polaroid-cap">Build calmly</span></div>
-        </div>
-      </section>
+      ${sec.vision ? `
+        <section class="soft-card card-pad">
+          <div class="section-head"><h2>Vision board</h2></div>
+          <div class="vision-board">
+            <div class="polaroid p1"><div class="polaroid-img" style="background:#f9e6d8;">☕</div><span class="polaroid-cap">Slow mornings</span></div>
+            <div class="polaroid p2"><div class="polaroid-img" style="background:#dcebf7;">🌊</div><span class="polaroid-cap">Rest & travel</span></div>
+            <div class="polaroid p3"><div class="polaroid-img" style="background:#e3f1e7;">🌿</div><span class="polaroid-cap">Stay grounded</span></div>
+            <div class="polaroid p4"><div class="polaroid-img" style="background:#f2e4ec;">✨</div><span class="polaroid-cap">Build calmly</span></div>
+          </div>
+        </section>
+      ` : ''}
     `;
 
-    c.querySelector('#themeBtnHero').onclick = openThemeModal;
+    c.querySelector('#themeBtnHero').onclick = openDesignModal;
     c.querySelector('#editNameBtn').onclick = openNameModal;
     c.querySelector('#addHabitBtn').onclick = openHabitModal;
     c.querySelector('#ideasBtn').onclick = openIdeasModal;
     c.querySelector('#seeGoalsBtn').onclick = () => { activeTab = 'goals'; render(); };
-    c.querySelector('#editCdBtn').onclick = openCountdownModal;
+    const cdBtn = c.querySelector('#editCdBtn');
+    if (cdBtn) cdBtn.onclick = openCountdownModal;
 
     c.querySelectorAll('[data-hcat]').forEach((b) => { b.onclick = () => { state.habitCat = b.dataset.hcat; saveState(); render(); }; });
     c.querySelectorAll('[data-hid]').forEach((btn) => {
@@ -461,7 +543,7 @@
     });
   }
 
-  // 2. TODAY WORKSPACE — Morning / Afternoon (NOW) / Evening (Reel 2) + Time Blocks + Timer
+  // 2. TODAY
   function renderToday(c) {
     const week = Array.from({ length: 7 }, (_, i) => addDays(getMonday(selectedDate), i));
     const names = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -471,10 +553,7 @@
 
     c.innerHTML = `
       <section class="soft-card card-pad">
-        <div class="section-head">
-          <h2>Today</h2>
-          <span class="muted">${fmtDateNice(selectedDate)}</span>
-        </div>
+        <div class="section-head"><h2>Today</h2><span class="muted">${fmtDateNice(selectedDate)}</span></div>
         <div class="week-strip">
           ${week.map((d, i) => `
             <button type="button" class="week-day-pill ${d === selectedDate ? 'selected' : ''}" data-dpick="${d}">
@@ -491,8 +570,8 @@
             <div class="pomo-row">
               <div><p class="eyebrow">${timerMode === 'focus' ? 'Calm Focus' : 'Gentle Break'}</p><div id="pomoVal" class="pomo-num">${fmtTimer(timerSec)}</div></div>
               <div class="btn-group">
-                <button id="pomoMode" class="btn-soft">${timerMode === 'focus' ? 'Break' : 'Focus'}</button>
-                <button id="pomoToggle" class="btn-primary">${timerId ? 'Pause' : 'Start'}</button>
+                <button type="button" id="pomoMode" class="btn-soft">${timerMode === 'focus' ? 'Break' : 'Focus'}</button>
+                <button type="button" id="pomoToggle" class="btn-primary">${timerId ? 'Pause' : 'Start'}</button>
               </div>
             </div>
           </section>
@@ -520,7 +599,7 @@
                   ${items.length ? items.map((t) => `
                     <div class="task-row">
                       <button type="button" data-ttog="${t.id}" class="check-circle ${t.done ? 'done' : ''}" aria-label="Toggle task">
-                        ${t.done ? '<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>' : ''}
+                        ${t.done ? '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>' : ''}
                       </button>
                       <span class="task-text ${t.done ? 'done' : ''}">${esc(t.text)}</span>
                       ${t.tag ? `<span class="tag-pill">${esc(t.tag)}</span>` : ''}
@@ -539,7 +618,7 @@
         </div>
 
         <section class="soft-card card-pad">
-          <div class="section-head"><h3>Time Blocks</h3><button id="addBlkBtn" class="btn-primary">+ Block</button></div>
+          <div class="section-head"><h3>Time Blocks</h3><button type="button" id="addBlkBtn" class="btn-primary">+ Block</button></div>
           <div>
             ${HOURS.map((hr) => {
               const here = blocks.filter((b) => Math.floor(b.start) === hr);
@@ -596,7 +675,7 @@
       <section class="soft-card card-pad">
         <div class="section-head">
           <h2>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
-          <div class="btn-group"><button id="prevMo" class="btn-soft">Prev</button><button id="nextMo" class="btn-soft">Next</button></div>
+          <div class="btn-group"><button type="button" id="prevMo" class="btn-soft">Prev</button><button type="button" id="nextMo" class="btn-soft">Next</button></div>
         </div>
         <div class="cal-weekdays">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d) => `<div>${d}</div>`).join('')}</div>
         <div class="cal-days">
@@ -613,7 +692,7 @@
         </div>
       </section>
       <section class="soft-card card-pad">
-        <div class="section-head"><h3>${fmtDateNice(selectedDate)}</h3><button id="openDayBtn" class="btn-primary">Open Today</button></div>
+        <div class="section-head"><h3>${fmtDateNice(selectedDate)}</h3><button type="button" id="openDayBtn" class="btn-primary">Open Today</button></div>
         <p class="muted">${state.tasks.filter((t) => t.date === selectedDate).length} tasks · ${state.blocks.filter((b) => b.date === selectedDate).length} blocks · ${state.habits.filter((h) => h.log[selectedDate]).length}/${state.habits.length} habits</p>
       </section>
     `;
@@ -623,78 +702,40 @@
     c.querySelector('#openDayBtn').onclick = () => { activeTab = 'today'; render(); };
   }
 
-  // 4. GOALS, MONEY & THEMES
-  function renderGoalsMoney(c) {
-    const savedTotal = state.transactions.filter((t) => t.type === 'save').reduce((a, t) => a + t.amount, 0);
-    const spentTotal = state.transactions.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
-    const savePct = Math.min(100, Math.round((savedTotal / (state.moneyGoal || 50000)) * 100));
-    const activeTheme = document.documentElement.getAttribute('data-theme') || 'sage';
-
+  // 4. GOALS & DESIGN OPTIONS (Expenses removed!)
+  function renderGoalsDesign(c) {
     c.innerHTML = `
-      <!-- Theme Picker (Reel 2 personalization!) -->
       <section class="soft-card card-pad">
-        <div class="section-head"><h2>Color Theme</h2><span class="muted">Pick your vibe</span></div>
-        <div class="theme-grid">
-          ${THEMES.map((t) => `
-            <button type="button" class="theme-swatch ${activeTheme === t.id ? 'active' : ''}" data-pick-theme="${t.id}">
-              <span class="swatch-bar" style="background:${t.bar};"></span>
-              <span style="font-size:12.5px;font-weight:600;">${t.name}</span>
-            </button>
-          `).join('')}
-        </div>
+        <div class="section-head"><h2>Design Options</h2><span class="muted">Personalize Dayflow</span></div>
+        ${renderDesignControlsHtml()}
       </section>
 
-      <!-- All Goals -->
       <section class="soft-card card-pad">
-        <div class="section-head"><h2>Goals</h2><button id="addGoalBtn" class="btn-primary">+ Goal</button></div>
+        <div class="section-head"><h2>Goals</h2><button type="button" id="addGoalBtn" class="btn-primary">+ Goal</button></div>
         <div class="goal-list">
           ${state.goals.map((g) => {
             const pct = g.target ? Math.min(100, Math.round((g.current / g.target) * 100)) : 0;
             return `<div class="goal-row">
               <div class="goal-left">${ringSvg(pct, 36, g.color)}<div><p class="goal-title">${esc(g.title)}</p><p class="goal-sub">${g.current}/${g.target} ${esc(g.unit)} · ${pct}%</p></div></div>
-              <div class="btn-group"><button class="goal-plus" data-ginc="${g.id}">+1</button><button class="icon-x" data-gdel="${g.id}">×</button></div>
+              <div class="btn-group"><button type="button" class="goal-plus" data-ginc="${g.id}">+1</button><button type="button" class="icon-x" data-gdel="${g.id}" aria-label="Delete">×</button></div>
             </div>`;
           }).join('')}
         </div>
       </section>
 
-      <!-- Quick Money & Savings Log (Reel 1 + 2!) -->
-      <section class="soft-card card-pad">
-        <div class="section-head">
-          <div style="display:flex;align-items:center;gap:12px;">
-            ${ringSvg(savePct, 42, '#c98845')}
-            <div>
-              <h2>Money & Savings</h2>
-              <p class="muted tabular">Saved ₹${savedTotal.toLocaleString('en-IN')} · Spent ₹${spentTotal.toLocaleString('en-IN')}</p>
-            </div>
-          </div>
-          <button id="addMoneyBtn" class="btn-primary">+ Entry</button>
-        </div>
-        <div class="stack-sm">
-          ${state.transactions.slice(0, 6).map((tr) => `
-            <div class="money-row">
-              <span>${tr.type === 'save' ? '💰' : '🧾'} ${esc(tr.label)}</span>
-              <strong class="tabular" style="color:${tr.type === 'save' ? '#2f7a58' : '#b85040'};">${tr.type === 'save' ? '+' : '−'}₹${tr.amount.toLocaleString('en-IN')}</strong>
-            </div>
-          `).join('')}
-        </div>
-      </section>
-
-      <!-- Backup -->
       <section class="soft-card card-pad">
         <h3>Backup & Data</h3>
         <p class="muted">Saved locally on your Android device (offline ready).</p>
         <div class="btn-group">
-          <button id="exportBtn" class="btn-soft">Export JSON</button>
+          <button type="button" id="exportBtn" class="btn-soft">Export JSON</button>
           <label class="btn-soft" style="display:inline-flex;align-items:center;cursor:pointer;">Import JSON<input id="importInp" type="file" accept="application/json" class="hidden"/></label>
-          <button id="resetBtn" class="btn-soft" style="color:#b84545;">Reset Demo</button>
+          <button type="button" id="resetBtn" class="btn-soft" style="color:#b84545;">Reset Demo</button>
         </div>
       </section>
     `;
 
-    c.querySelectorAll('[data-pick-theme]').forEach((b) => { b.onclick = () => { applyTheme(b.dataset.pickTheme); render(); showToast('Theme updated'); }; });
+    bindDesignControls(c, render);
     c.querySelector('#addGoalBtn').onclick = openGoalModal;
-    c.querySelector('#addMoneyBtn').onclick = openMoneyModal;
     c.querySelectorAll('[data-ginc]').forEach((b) => { b.onclick = () => { const g = state.goals.find((x) => x.id === b.dataset.ginc); if (g) { g.current = Math.min(g.target, g.current + 1); saveState(); render(); } }; });
     c.querySelectorAll('[data-gdel]').forEach((b) => { b.onclick = () => { state.goals = state.goals.filter((x) => x.id !== b.dataset.gdel); saveState(); render(); }; });
     c.querySelector('#exportBtn').onclick = () => {
@@ -710,22 +751,21 @@
   }
 
   // Modals
-  function openThemeModal() {
-    const cur = document.documentElement.getAttribute('data-theme') || 'sage';
+  function openDesignModal() {
     openModal(`
-      <div class="section-head"><h3>Color Theme</h3><button id="closeM" class="icon-x">✕</button></div>
-      <div class="theme-grid">
-        ${THEMES.map((t) => `<button type="button" class="theme-swatch ${cur === t.id ? 'active' : ''}" data-mt="${t.id}"><span class="swatch-bar" style="background:${t.bar};"></span><span style="font-size:12.5px;font-weight:600;">${t.name}</span></button>`).join('')}
+      <div class="section-head"><h3>Design Options</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
+      <div class="stack-sm" style="max-height:68vh;overflow-y:auto;">
+        ${renderDesignControlsHtml()}
       </div>
     `, (m) => {
       m.querySelector('#closeM').onclick = closeModal;
-      m.querySelectorAll('[data-mt]').forEach((b) => { b.onclick = () => { applyTheme(b.dataset.mt); closeModal(); render(); showToast('Theme applied'); }; });
+      bindDesignControls(m, () => { openDesignModal(); render(); });
     });
   }
 
   function openIdeasModal() {
     openModal(`
-      <div class="section-head"><h3>Library of Ideas</h3><button id="closeM" class="icon-x">✕</button></div>
+      <div class="section-head"><h3>Library of Ideas</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
       <p class="muted">Tap any habit to add it straight to your garden.</p>
       <div class="stack-sm" style="max-height:55vh;overflow-y:auto;">
         ${IDEAS_LIBRARY.map((it, i) => `<button type="button" class="qa-item" data-idea="${i}"><span>➕</span><div><div>${esc(it.name)}</div><div class="muted">${esc(it.sub)} · ${it.category}</div></div></button>`).join('')}
@@ -744,32 +784,32 @@
 
   function openQuickAdd() {
     openModal(`
-      <div class="section-head"><h3>Quick Add</h3><button id="closeM" class="icon-x">✕</button></div>
+      <div class="section-head"><h3>Quick Add</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
       <div class="stack-sm">
-        <button class="qa-item" id="qaH"><span>🌿</span><span>New Habit</span></button>
-        <button class="qa-item" id="qaT"><span>✓</span><span>New Task for Today</span></button>
-        <button class="qa-item" id="qaB"><span>◷</span><span>Schedule Time Block</span></button>
-        <button class="qa-item" id="qaM"><span>💰</span><span>Log Expense or Saving</span></button>
-        <button class="qa-item" id="qaI"><span>💡</span><span>Browse Habit Ideas</span></button>
+        <button type="button" class="qa-item" id="qaH"><span>🌿</span><span>New Habit</span></button>
+        <button type="button" class="qa-item" id="qaT"><span>✓</span><span>New Task for Today</span></button>
+        <button type="button" class="qa-item" id="qaB"><span>◷</span><span>Schedule Time Block</span></button>
+        <button type="button" class="qa-item" id="qaI"><span>💡</span><span>Browse Habit Ideas</span></button>
+        <button type="button" class="qa-item" id="qaD"><span>🎨</span><span>Design Options</span></button>
       </div>
     `, (m) => {
       m.querySelector('#closeM').onclick = closeModal;
       m.querySelector('#qaH').onclick = openHabitModal;
       m.querySelector('#qaT').onclick = () => { closeModal(); activeTab = 'today'; render(); setTimeout(() => document.getElementById('taskInp')?.focus(), 50); };
       m.querySelector('#qaB').onclick = () => openBlockModal(10);
-      m.querySelector('#qaM').onclick = openMoneyModal;
       m.querySelector('#qaI').onclick = openIdeasModal;
+      m.querySelector('#qaD').onclick = openDesignModal;
     });
   }
 
   function openHabitModal() {
     openModal(`
-      <div class="section-head"><h3>New Habit</h3><button id="closeM" class="icon-x">✕</button></div>
+      <div class="section-head"><h3>New Habit</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
       <form id="hForm" class="stack-sm">
         <div><label class="field-label">Name</label><input id="hName" required placeholder="e.g. Meditate 10 min" class="input-base"/></div>
         <div class="form-row-2">
           <div><label class="field-label">Subtitle</label><input id="hSub" placeholder="Daily" class="input-base"/></div>
-          <div><label class="field-label">Category</label><select id="hCat" class="input-base"><option>Health</option><option>Mind</option><option>Money</option></select></div>
+          <div><label class="field-label">Category</label><select id="hCat" class="input-base"><option>Health</option><option>Mind</option><option>Growth</option></select></div>
         </div>
         <div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Create</button></div></div>
       </form>
@@ -785,7 +825,7 @@
 
   function openBlockModal(defaultHour) {
     openModal(`
-      <div class="section-head"><h3>Time Block</h3><button id="closeM" class="icon-x">✕</button></div>
+      <div class="section-head"><h3>Time Block</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
       <form id="bForm" class="stack-sm">
         <div><label class="field-label">Title</label><input id="bTitle" required placeholder="e.g. Deep work" class="input-base"/></div>
         <div class="form-row-2">
@@ -806,7 +846,7 @@
 
   function openGoalModal() {
     openModal(`
-      <div class="section-head"><h3>New Goal</h3><button id="closeM" class="icon-x">✕</button></div>
+      <div class="section-head"><h3>New Goal</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
       <form id="gForm" class="stack-sm">
         <div><label class="field-label">Title</label><input id="gTitle" required placeholder="e.g. Read 12 books" class="input-base"/></div>
         <div class="form-row-2">
@@ -826,30 +866,9 @@
     });
   }
 
-  function openMoneyModal() {
-    openModal(`
-      <div class="section-head"><h3>Log Money</h3><button id="closeM" class="icon-x">✕</button></div>
-      <form id="mForm" class="stack-sm">
-        <div><label class="field-label">Label</label><input id="mLabel" required placeholder="e.g. Groceries or Savings" class="input-base"/></div>
-        <div class="form-row-2">
-          <div><label class="field-label">Type</label><select id="mType" class="input-base"><option value="expense">Expense</option><option value="save">Saving</option></select></div>
-          <div><label class="field-label">Amount (₹)</label><input id="mAmt" type="number" min="1" required placeholder="500" class="input-base"/></div>
-        </div>
-        <div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div>
-      </form>
-    `, (m) => {
-      m.querySelector('#mLabel').focus(); m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#mForm').onsubmit = (e) => {
-        e.preventDefault();
-        state.transactions.unshift({ id: uid(), type: m.querySelector('#mType').value, label: m.querySelector('#mLabel').value.trim(), amount: Number(m.querySelector('#mAmt').value), date: TODAY });
-        saveState(); closeModal(); activeTab = 'goals'; render(); showToast('Entry logged');
-      };
-    });
-  }
-
   function openCountdownModal() {
     openModal(`
-      <div class="section-head"><h3>Edit Countdown</h3><button id="closeM" class="icon-x">✕</button></div>
+      <div class="section-head"><h3>Edit Countdown</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
       <form id="cdForm" class="stack-sm">
         <div><label class="field-label">Event</label><input id="cdTitle" required value="${esc(state.countdown.title)}" class="input-base"/></div>
         <div><label class="field-label">Date</label><input id="cdDate" type="date" required value="${state.countdown.date}" class="input-base"/></div>
@@ -866,7 +885,7 @@
 
   function openNameModal() {
     openModal(`
-      <div class="section-head"><h3>Your Profile</h3><button id="closeM" class="icon-x">✕</button></div>
+      <div class="section-head"><h3>Your Profile</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
       <form id="nForm" class="stack-sm">
         <div><label class="field-label">Name</label><input id="nInp" required value="${esc(state.userName)}" class="input-base"/></div>
         <div><label class="field-label">Vision Quote</label><input id="qInp" value="${esc(state.visionQuote)}" class="input-base"/></div>
@@ -887,7 +906,7 @@
   document.getElementById('railLogoBtn').onclick = () => { activeTab = 'home'; render(); };
   document.getElementById('railAddBtn').onclick = openQuickAdd;
   document.getElementById('fabBtn').onclick = openQuickAdd;
-  document.getElementById('paletteRailBtn').onclick = openThemeModal;
+  document.getElementById('paletteRailBtn').onclick = openDesignModal;
 
   render();
 })();
