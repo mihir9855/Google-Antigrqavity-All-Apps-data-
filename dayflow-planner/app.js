@@ -155,7 +155,9 @@
       const p = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
       if (p && Array.isArray(p.habits) && Array.isArray(p.tasks)) return p;
     } catch (e) {}
-    const s = seed(); localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); return s;
+    const s = seed();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch (e) {}
+    return s;
   }
   function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
 
@@ -259,7 +261,11 @@
     else if (activeTab === 'today') renderToday(main);
     else if (activeTab === 'calendar') renderCalendar(main);
     else renderGoalsDesign(main);
-    window.scrollTo({ top: keepScroll ? prevY : 0, behavior: 'instant' });
+    try {
+      window.scrollTo({ top: keepScroll ? prevY : 0, behavior: 'instant' });
+    } catch (e) {
+      window.scrollTo(0, keepScroll ? prevY : 0);
+    }
   }
 
   function renderDesignControlsHtml() {
