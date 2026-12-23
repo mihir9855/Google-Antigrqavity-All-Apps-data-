@@ -141,16 +141,14 @@ button {
 }
 
 html, body {
-  margin: 0; padding: 0;
-  overflow-x: hidden;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
+  margin: 0;
+  padding: 0;
 }
 
 body {
   background-color: var(--bg);
   background-image: var(--bg-grad);
-  background-attachment: fixed;
+  background-repeat: no-repeat;
   color: var(--text);
   font-family: var(--sans);
   font-size: 14px;
@@ -158,8 +156,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Shell */
-.layout-shell { display: flex; min-height: 100vh; }
+/* Shell — clip horizontal overflow here instead of html/body so fixed nav & touch scroll work natively in Android Chrome */
+.layout-shell {
+  display: flex;
+  min-height: 100vh;
+  overflow-x: clip;
+}
 
 .icon-rail { display: none; }
 @media (min-width: 768px) {
