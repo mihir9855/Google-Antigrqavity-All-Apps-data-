@@ -292,7 +292,7 @@
       const [x, y] = pt(i, maxR + 18);
       return `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-muted)">${a.label}</text>`;
     }).join('');
-    return `<svg viewBox="0 0 200 200" style="width:100%;max-width:210px;height:auto;margin:0 auto;display:block;" class="${settings.graphics.glow ? 'glow-on' : ''}">
+    return `<svg viewBox="-24 0 248 200" style="width:100%;max-width:240px;height:auto;margin:0 auto;display:block;" class="${settings.graphics.glow ? 'glow-on' : ''}">
       ${grids}${spokes}
       <polygon points="${polyPts}" fill="var(--accent)" fill-opacity="0.22" stroke="var(--accent)" stroke-width="2.5" class="svg-glow"/>
       ${vals.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.2" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.2"/>`).join('')}
