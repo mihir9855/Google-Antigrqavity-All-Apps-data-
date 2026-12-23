@@ -218,20 +218,31 @@
     modalBackdrop.classList.remove('hidden'); if (onMount) onMount(modalCard);
   }
   function closeModal() { modalBackdrop.classList.add('hidden'); modalCard.innerHTML = ''; }
-  modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closeModal(); });
+  modalBackdrop.addEventListener('click', (e) => {
+    if (e.target === modalBackdrop) { e.preventDefault(); e.stopPropagation(); closeModal(); }
+  });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modalBackdrop.classList.contains('hidden')) closeModal(); });
 
+  let lastTab = null;
   function updateNav() {
     document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === activeTab ? 'true' : 'false'));
   }
 
   function render() {
+    const keepScroll = lastTab === activeTab;
+    const prevY = window.scrollY;
+    lastTab = activeTab;
     updateNav();
     const main = document.getElementById('mainContent');
     if (activeTab === 'home') renderHome(main);
     else if (activeTab === 'today') renderToday(main);
     else if (activeTab === 'calendar') renderCalendar(main);
     else renderGoalsMoney(main);
+    if (keepScroll) {
+      window.scrollTo({ top: prevY, behavior: 'instant' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
   }
 
   // 1. HOME — Original blend of Reel 1 (Botanical Calm) + Reel 2 (Bento Energy/Balance/Letter)
