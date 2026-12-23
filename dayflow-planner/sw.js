@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayflow-v3';
+const CACHE_NAME = 'dayflow-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -22,7 +22,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first so Android users always receive updates immediately, with offline cache fallback
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
