@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dayflow — Theme Gallery</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 48px;
+      background: #f4f5f2;
+      color: #1c2420;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
+    h1 { font-family: Georgia, "Iowan Old Style", serif; font-size: 28px; font-weight: 500; margin: 0; letter-spacing: -0.02em; }
+    p.lead { margin: 4px 0 0; font-size: 13.5px; color: #5e6c64; }
+    .note { font-size: 12px; color: #5e6c64; background: #fff; border: 1px solid #dfe4dc; padding: 7px 12px; border-radius: 999px; }
+
+    .gallery { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 680px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1020px) { .gallery { grid-template-columns: repeat(3, 1fr); } }
+
+    .theme-card {
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid rgba(0,0,0,0.08);
+      box-shadow: 0 14px 32px -18px rgba(0,0,0,0.22);
+      display: flex;
+      flex-direction: column;
+    }
+    .preview {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 230px;
+    }
+    .p-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .p-title { font-family: Georgia, serif; font-size: 20px; margin: 0; }
+    .p-badge { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; }
+    .p-surface { border-radius: 14px; padding: 12px; border: 1px solid; display: flex; flex-direction: column; gap: 8px; }
+    .p-habit { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 600; }
+    .p-check { width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; color: #fff; }
+    .p-bar { height: 7px; border-radius: 999px; overflow: hidden; }
+    .p-bar > span { display: block; height: 100%; border-radius: 999px; }
+    .meta {
+      background: #ffffff;
+      color: #1c2420;
+      padding: 14px 16px;
+      border-top: 1px solid #ecefe9;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .meta-top { display: flex; align-items: center; justify-content: space-between; }
+    .meta h2 { margin: 0; font-size: 15px; font-weight: 650; }
+    .mood { font-size: 12px; color: #67746d; }
+    .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .sw { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: #5e6c64; font-family: ui-monospace, SFMono-Regular, monospace; }
+    .sw i { display: block; height: 22px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.08); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Dayflow Theme Gallery</h1>
+        <p class="lead">Separate visual reference of 6 complete themes — inside the main app you customize only colors & graphics.</p>
+      </div>
+      <span class="note">6 Themes • Standalone Showcase</span>
+    </header>
+
+    <section class="gallery" id="gallery"></section>
+  </div>
+
+  <script>
+    const THEMES = [
+      { name: 'Sage Meadow',     mood: 'Calm, botanical, airy',      bg: '#f5f6f1', surf: '#ffffff', border: '#dfe5d9', text: '#1f2b25', muted: '#5f6f66', accent: '#2f6351', accent2: '#d4914b', pct: 78 },
+      { name: 'Midnight Ocean',  mood: 'Deep frosted slate-teal',    bg: '#0c1b24', surf: '#16313f', border: '#274d5e', text: '#eef7fa', muted: '#9ec0cc', accent: '#67d0e0', accent2: '#f1cc86', pct: 84 },
+      { name: 'Warm Terracotta', mood: 'Sunlit sandstone & clay',    bg: '#f8f3ee', surf: '#fffdfa', border: '#e6d8cc', text: '#2c221e', muted: '#78635a', accent: '#b85c42', accent2: '#d6984d', pct: 68 },
+      { name: 'Soft Blush',      mood: 'Cozy ivory & dusty mauve',   bg: '#faf6f4', surf: '#fffdfb', border: '#ece0db', text: '#2a2124', muted: '#78696e', accent: '#b85d79', accent2: '#e0917a', pct: 74 },
+      { name: 'AMOLED Black',    mood: 'Pure black battery-saver',   bg: '#000000', surf: '#121518', border: '#272c32', text: '#f3f5f7', muted: '#9aa2ad', accent: '#6ec6a4', accent2: '#e3b261', pct: 90 },
+      { name: 'Morning Sand',    mood: 'Minimal paper editorial',    bg: '#f6f4ef', surf: '#ffffff', border: '#e2ddd3', text: '#201f1d', muted: '#66635c', accent: '#2c2c2a', accent2: '#b5844b', pct: 72 },
+    ];
+
+    document.getElementById('gallery').innerHTML = THEMES.map((t) => {
+      const checkInk = ['#67d0e0', '#6ec6a4'].includes(t.accent) ? '#0a1416' : '#ffffff';
+      return `
+        <article class="theme-card">
+          <div class="preview" style="background:${t.bg};color:${t.text};">
+            <div class="p-head">
+              <div>
+                <h3 class="p-title">Good morning</h3>
+                <div style="font-size:11.5px;color:${t.muted};">5 of 6 habits in bloom</div>
+              </div>
+              <span class="p-badge" style="background:${t.accent};color:${checkInk};">🔥 14d</span>
+            </div>
+
+            <div class="p-surface" style="background:${t.surf};border-color:${t.border};">
+              <div class="p-habit">
+                <span>Morning walk</span>
+                <span class="p-check" style="background:${t.accent};color:${checkInk};">✓</span>
+              </div>
+              <div class="p-bar" style="background:${t.border};">
+                <span style="width:${t.pct}%;background:linear-gradient(90deg,${t.accent},${t.accent2});"></span>
+              </div>
+              <svg viewBox="0 0 220 56" style="width:100%;height:auto;margin-top:2px;">
+                <defs>
+                  <linearGradient id="g-${t.name.replace(/\s/g,'')}" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="${t.accent}" stop-opacity="0.32"/>
+                    <stop offset="100%" stop-color="${t.accent}" stop-opacity="0.02"/>
+                  </linearGradient>
+                </defs>
+                <path d="M4 44 C40 30, 62 36, 94 20 C128 6, 156 26, 216 10 L216 54 L4 54 Z" fill="url(#g-${t.name.replace(/\s/g,'')})"/>
+                <path d="M4 44 C40 30, 62 36, 94 20 C128 6, 156 26, 216 10" fill="none" stroke="${t.accent}" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="94" cy="20" r="3.5" fill="${t.surf}" stroke="${t.accent}" stroke-width="2"/>
+                <circle cx="216" cy="10" r="3.5" fill="${t.surf}" stroke="${t.accent2}" stroke-width="2"/>
+              </svg>
+            </div>
+          </div>
+          <div class="meta">
+            <div class="meta-top">
+              <h2>${t.name}</h2>
+              <span class="mood">${t.mood}</span>
+            </div>
+            <div class="swatches">
+              <div class="sw"><i style="background:${t.bg};"></i>${t.bg}</div>
+              <div class="sw"><i style="background:${t.surf};"></i>${t.surf}</div>
+              <div class="sw"><i style="background:${t.accent};"></i>${t.accent}</div>
+              <div class="sw"><i style="background:${t.accent2};"></i>${t.accent2}</div>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+  </script>
+</body>
+</html>

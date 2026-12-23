@@ -1,18 +1,21 @@
 (function () {
-  const STORAGE_KEY = 'dayflow_original_v2';
-  const DESIGN_KEY = 'dayflow_design_opts';
+  const STORAGE_KEY = 'dayflow_original_v3';
+  const SETTINGS_KEY = 'dayflow_color_settings';
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
-  const THEMES = [
-    { id: 'sage',       name: 'Sage Meadow',     bar: 'linear-gradient(90deg, #2f6351, #95c3ad, #d4914b)', meta: '#f5f6f1' },
-    { id: 'ocean',      name: 'Midnight Ocean',  bar: 'linear-gradient(90deg, #0b1922, #1f5469, #67d0e0)', meta: '#0c1b24' },
-    { id: 'terracotta', name: 'Warm Terracotta', bar: 'linear-gradient(90deg, #b85c42, #dfa891, #f3c474)', meta: '#f8f3ee' },
-    { id: 'blush',      name: 'Soft Blush',      bar: 'linear-gradient(90deg, #b85d79, #e3a7bb, #f2927a)', meta: '#faf6f4' },
-    { id: 'amoled',     name: 'AMOLED Black',    bar: 'linear-gradient(90deg, #000000, #1f5443, #6ec6a4)', meta: '#000000' },
-    { id: 'sand',       name: 'Morning Sand',    bar: 'linear-gradient(90deg, #2c2c2a, #b5ab99, #f6f4ef)', meta: '#f6f4ef' },
+  // Color-ONLY presets (NO full themes inside Dayflow — themes live in themes.html)
+  const COLOR_PRESETS = [
+    { name: 'Forest',  primary: '#2f6351', secondary: '#d4914b' },
+    { name: 'Ocean',   primary: '#1d6f8a', secondary: '#e0a458' },
+    { name: 'Cobalt',  primary: '#2563eb', secondary: '#14b8a6' },
+    { name: 'Coral',   primary: '#c85a47', secondary: '#e3b261' },
+    { name: 'Plum',    primary: '#7c4d8a', secondary: '#d98a6c' },
+    { name: 'Rose',    primary: '#b85d79', secondary: '#e09f7d' },
+    { name: 'Teal',    primary: '#0f766e', secondary: '#ca8a04' },
+    { name: 'Amber',   primary: '#b45309', secondary: '#2f6351' },
   ];
 
   const PASTELS = [
@@ -36,52 +39,42 @@
   ];
 
   const LIFE_AREAS = [
-    { key: 'health',   label: 'Health',   color: '#4f8f73' },
-    { key: 'mind',     label: 'Mind',     color: '#8e71bd' },
+    { key: 'health',   label: 'Health',   color: '#2f8566' },
+    { key: 'mind',     label: 'Mind',     color: '#7e63b8' },
     { key: 'growth',   label: 'Growth',   color: '#c98845' },
-    { key: 'travel',   label: 'Travel',   color: '#5e99c9' },
-    { key: 'creative', label: 'Creative', color: '#c06b82' },
-  ];
-
-  const HOME_SECTIONS = [
-    { key: 'energy',    label: 'Energy Chart' },
-    { key: 'balance',   label: 'Life Balance Chart' },
-    { key: 'heatmap',   label: 'Consistency Heatmap' },
-    { key: 'countdown', label: 'Countdown Card' },
-    { key: 'letter',    label: 'Weekly Letter' },
-    { key: 'vision',    label: 'Vision Board' },
+    { key: 'travel',   label: 'Travel',   color: '#3c8bc4' },
+    { key: 'creative', label: 'Creative', color: '#c0627e' },
   ];
 
   const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
 
-  function loadDesign() {
-    const defaults = {
-      theme: 'sage',
+  function loadSettings() {
+    const def = {
+      primary: '#2f6351',
+      secondary: '#d4914b',
       font: 'serif',
       density: 'cozy',
-      sections: { energy: true, balance: true, heatmap: true, countdown: true, letter: true, vision: true },
+      graphics: { smooth: true, grid: true, glow: true, animate: true, labels: true },
     };
     try {
-      const p = JSON.parse(localStorage.getItem(DESIGN_KEY) || 'null');
-      if (p) return { ...defaults, ...p, sections: { ...defaults.sections, ...(p.sections || {}) } };
+      const p = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+      if (p) return { ...def, ...p, graphics: { ...def.graphics, ...(p.graphics || {}) } };
     } catch (e) {}
-    return defaults;
+    return def;
   }
+  let settings = loadSettings();
 
-  let design = loadDesign();
-
-  function applyDesign() {
-    const validTheme = THEMES.some((t) => t.id === design.theme) ? design.theme : 'sage';
-    design.theme = validTheme;
-    document.documentElement.setAttribute('data-theme', validTheme);
-    document.documentElement.setAttribute('data-font', design.font || 'serif');
-    document.documentElement.setAttribute('data-density', design.density || 'cozy');
+  function applySettings() {
+    const root = document.documentElement;
+    root.style.setProperty('--accent', settings.primary || '#2f6351');
+    root.style.setProperty('--accent-2', settings.secondary || '#d4914b');
+    root.setAttribute('data-font', settings.font || 'serif');
+    root.setAttribute('data-density', settings.density || 'cozy');
     const meta = document.getElementById('themeColorMeta');
-    const info = THEMES.find((t) => t.id === validTheme);
-    if (meta && info) meta.setAttribute('content', info.meta);
-    try { localStorage.setItem(DESIGN_KEY, JSON.stringify(design)); } catch (e) {}
+    if (meta) meta.setAttribute('content', '#f5f6f3');
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
   }
-  applyDesign();
+  applySettings();
 
   function toKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   function fromKey(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
@@ -129,16 +122,16 @@
         { id: 'h6', name: 'Journal 3 lines', sub: 'Evening',     category: 'Mind',   pastel: 5, log: l6 },
       ],
       goals: [
-        { id: 'g1', title: 'Meditate 100 times',     current: 42, target: 100, unit: 'sessions',   color: '#4f8f73' },
-        { id: 'g2', title: 'Launch my personal app', current: 4,  target: 5,   unit: 'milestones', color: '#c06b82' },
-        { id: 'g3', title: 'Read 12 books this year', current: 5, target: 12,  unit: 'books',      color: '#c98845' },
+        { id: 'g1', title: 'Meditate 100 times',      current: 42, target: 100, unit: 'sessions',   color: '#2f8566' },
+        { id: 'g2', title: 'Launch my personal app',  current: 4,  target: 5,   unit: 'milestones', color: '#c0627e' },
+        { id: 'g3', title: 'Read 12 books this year', current: 5,  target: 12,  unit: 'books',      color: '#c98845' },
       ],
       tasks: [
-        { id: uid(), date: TODAY, text: 'Morning sunlight & hydration',    slot: 'morning',   tag: 'health', done: true },
-        { id: uid(), date: TODAY, text: 'Deep work on personal project',   slot: 'morning',   tag: 'work',   done: true },
+        { id: uid(), date: TODAY, text: 'Morning sunlight & hydration',     slot: 'morning',   tag: 'health', done: true },
+        { id: uid(), date: TODAY, text: 'Deep work on personal project',    slot: 'morning',   tag: 'work',   done: true },
         { id: uid(), date: TODAY, text: 'Review weekly goals & priorities', slot: 'afternoon', tag: 'growth', done: false },
-        { id: uid(), date: TODAY, text: 'Walk & stretch break',            slot: 'afternoon', tag: 'health', done: false },
-        { id: uid(), date: TODAY, text: 'Read 20 pages & evening journal', slot: 'evening',   tag: 'mind',   done: false },
+        { id: uid(), date: TODAY, text: 'Walk & stretch break',             slot: 'afternoon', tag: 'health', done: false },
+        { id: uid(), date: TODAY, text: 'Read 20 pages & evening journal',  slot: 'evening',   tag: 'mind',   done: false },
       ],
       blocks: [
         { id: uid(), date: TODAY, title: 'Coffee & journaling', start: 7.5, duration: 0.5, done: true },
@@ -185,24 +178,125 @@
     document.body.appendChild(el); setTimeout(() => el.remove(), 900);
   }
 
-  function ringSvg(pct, size = 38, color = 'var(--accent)') {
-    const r = (size - 6) / 2, circ = 2 * Math.PI * r, off = circ * (1 - Math.min(1, pct / 100));
-    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);flex-shrink:0;"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--border)" stroke-width="3.5"/><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>`;
+  function ringSvg(pct, size = 38, color = 'var(--accent)', stroke = 4) {
+    const r = (size - stroke - 2) / 2, circ = 2 * Math.PI * r, off = circ * (1 - Math.min(1, Math.max(0, pct) / 100));
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);flex-shrink:0;">
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--surface-soft)" stroke-width="${stroke}"/>
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}" class="${settings.graphics.glow ? 'svg-glow' : ''}"/>
+    </svg>`;
   }
 
-  function polarBalanceSvg() {
-    const cx = 80, cy = 80, maxR = 64, step = (2 * Math.PI) / LIFE_AREAS.length;
-    const slices = LIFE_AREAS.map((a, i) => {
-      const val = Math.max(15, Math.min(100, state.balance[a.key] || 60));
-      const r = (val / 100) * maxR;
-      const a0 = i * step - Math.PI / 2, a1 = a0 + step - 0.04;
-      return `<path d="M${cx},${cy} L${cx + r * Math.cos(a0)},${cy + r * Math.sin(a0)} A${r},${r} 0 0,1 ${cx + r * Math.cos(a1)},${cy + r * Math.sin(a1)} Z" fill="${a.color}" opacity="0.82"/>`;
+  function smoothAreaChartSvg(values, labels) {
+    const W = 520, H = 190, padL = 34, padR = 18, padT = 22, padB = 34;
+    const gW = W - padL - padR, gH = H - padT - padB;
+    const maxV = Math.max(100, ...values);
+    const pts = values.map((v, i) => ({
+      x: padL + (i / (values.length - 1)) * gW,
+      y: padT + gH - (v / maxV) * gH,
+      v, lbl: labels[i],
+    }));
+
+    let linePath = '';
+    if (settings.graphics.smooth) {
+      linePath = pts.reduce((acc, p, i) => {
+        if (i === 0) return `M${p.x},${p.y}`;
+        const prev = pts[i - 1];
+        const cx = (prev.x + p.x) / 2;
+        return `${acc} C${cx},${prev.y} ${cx},${p.y} ${p.x},${p.y}`;
+      }, '');
+    } else {
+      linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
+    }
+    const areaPath = `${linePath} L${pts[pts.length - 1].x},${padT + gH} L${pts[0].x},${padT + gH} Z`;
+    const grid = settings.graphics.grid
+      ? [0, 0.25, 0.5, 0.75, 1].map((f) => {
+          const y = padT + gH * (1 - f);
+          return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="${f === 0 ? '' : '3 4'}"/><text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="var(--text-soft)">${Math.round(f * 100)}%</text>`;
+        }).join('')
+      : '';
+
+    return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg ${settings.graphics.glow ? 'glow-on' : ''} ${settings.graphics.animate ? 'anim-on' : ''}" role="img" aria-label="Weekly completion trend">
+      <defs>
+        <linearGradient id="dfAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      ${grid}
+      <path d="${areaPath}" fill="url(#dfAreaGrad)"/>
+      <path d="${linePath}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="svg-glow chart-draw"/>
+      ${pts.map((p) => `
+        <g>
+          <circle cx="${p.x}" cy="${p.y}" r="5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.6"/>
+          ${settings.graphics.labels ? `<text x="${p.x}" y="${p.y - 10}" text-anchor="middle" font-size="11" font-weight="650" fill="var(--text)">${p.v}%</text>` : ''}
+          <text x="${p.x}" y="${H - 10}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-muted)">${p.lbl}</text>
+        </g>
+      `).join('')}
+    </svg>`;
+  }
+
+  function donutCategorySvg() {
+    const cats = ['Health', 'Mind', 'Growth'];
+    const colors = ['var(--accent)', 'var(--accent-2)', '#5e99c9'];
+    const counts = cats.map((cat) => state.habits.filter((h) => h.category === cat).length);
+    const total = counts.reduce((a, b) => a + b, 0) || 1;
+    const size = 148, r = 52, cx = 74, cy = 74, circ = 2 * Math.PI * r;
+    let offset = 0;
+    const segs = counts.map((cnt, i) => {
+      const dash = (cnt / total) * circ;
+      const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${colors[i]}" stroke-width="18" stroke-dasharray="${dash} ${circ}" stroke-dashoffset="${-offset}" stroke-linecap="butt"/>`;
+      offset += dash;
+      return seg;
     }).join('');
-    return `<svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Life balance chart">
-      <circle cx="80" cy="80" r="64" fill="none" stroke="var(--border)" stroke-dasharray="3 3"/>
-      <circle cx="80" cy="80" r="42" fill="none" stroke="var(--border)" stroke-dasharray="3 3"/>
-      ${slices}
-      <circle cx="80" cy="80" r="14" fill="var(--surface)"/>
+    return `
+      <div class="donut-layout">
+        <div class="ring-box">
+          <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);">
+            <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--surface-soft)" stroke-width="18"/>
+            ${segs}
+          </svg>
+          <div class="ring-center">
+            <span>${total}</span>
+            <span style="font-size:10.5px;font-weight:550;color:var(--text-muted);">habits</span>
+          </div>
+        </div>
+        <div class="donut-legend">
+          ${cats.map((cat, i) => `
+            <div class="dl-row">
+              <span class="dl-left"><span class="dl-dot" style="background:${colors[i]};"></span>${cat}</span>
+              <strong class="tabular">${counts[i]} (${Math.round((counts[i] / total) * 100)}%)</strong>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function radarBalanceSvg() {
+    const cx = 100, cy = 100, maxR = 72, n = LIFE_AREAS.length;
+    const pt = (i, r) => {
+      const a = (i * 2 * Math.PI) / n - Math.PI / 2;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    };
+    const grids = [0.33, 0.66, 1].map((f) => {
+      const poly = LIFE_AREAS.map((_, i) => pt(i, maxR * f).join(',')).join(' ');
+      return `<polygon points="${poly}" fill="none" stroke="var(--border)" stroke-dasharray="${f === 1 ? '' : '3 3'}"/>`;
+    }).join('');
+    const spokes = LIFE_AREAS.map((_, i) => {
+      const [x, y] = pt(i, maxR);
+      return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="var(--border)"/>`;
+    }).join('');
+    const vals = LIFE_AREAS.map((a, i) => pt(i, ((state.balance[a.key] || 60) / 100) * maxR));
+    const polyPts = vals.map((p) => p.join(',')).join(' ');
+    const labels = LIFE_AREAS.map((a, i) => {
+      const [x, y] = pt(i, maxR + 18);
+      return `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-muted)">${a.label}</text>`;
+    }).join('');
+    return `<svg viewBox="0 0 200 200" style="width:100%;max-width:210px;height:auto;margin:0 auto;display:block;" class="${settings.graphics.glow ? 'glow-on' : ''}">
+      ${grids}${spokes}
+      <polygon points="${polyPts}" fill="var(--accent)" fill-opacity="0.22" stroke="var(--accent)" stroke-width="2.5" class="svg-glow"/>
+      ${vals.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.2" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.2"/>`).join('')}
+      ${labels}
     </svg>`;
   }
 
@@ -227,9 +321,9 @@
       return `<g transform="translate(${x},${y})"><line x1="0" y1="0" x2="0" y2="26" stroke="#4d7f62" stroke-width="2"/><circle cx="0" cy="-2" r="5.5" fill="${cols[i]}"/><circle cx="0" cy="-2" r="2" fill="#fff"/></g>`;
     }).join('');
     return `<svg class="hero-art" viewBox="0 0 500 180" preserveAspectRatio="xMidYMax slice">
-      <circle cx="430" cy="48" r="26" fill="var(--hero-sun)" opacity="0.88"/>
-      <path d="M0 128 Q110 92 230 124 T500 112 L500 180 L0 180 Z" fill="var(--hero-hill-1)"/>
-      <path d="M0 146 Q150 118 300 146 T500 132 L500 180 L0 180 Z" fill="var(--hero-hill-2)"/>
+      <circle cx="430" cy="48" r="26" fill="var(--accent-2)" opacity="0.42"/>
+      <path d="M0 128 Q110 92 230 124 T500 112 L500 180 L0 180 Z" fill="var(--accent)" opacity="0.13"/>
+      <path d="M0 146 Q150 118 300 146 T500 132 L500 180 L0 180 Z" fill="var(--accent)" opacity="0.22"/>
       ${flowers}
     </svg>`;
   }
@@ -247,131 +341,52 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modalBackdrop.classList.contains('hidden')) closeModal(); });
 
   let lastTab = null;
-  function updateNav() {
-    document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === activeTab ? 'true' : 'false'));
-  }
-
   function render() {
     const keepScroll = lastTab === activeTab;
     const prevY = window.scrollY;
     lastTab = activeTab;
-    updateNav();
+    document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === activeTab ? 'true' : 'false'));
     const main = document.getElementById('mainContent');
     if (activeTab === 'home') renderHome(main);
+    else if (activeTab === 'dashboard') renderDashboard(main);
     else if (activeTab === 'today') renderToday(main);
     else if (activeTab === 'calendar') renderCalendar(main);
-    else renderGoalsDesign(main);
-    try {
-      window.scrollTo({ top: keepScroll ? prevY : 0, behavior: 'instant' });
-    } catch (e) {
-      window.scrollTo(0, keepScroll ? prevY : 0);
-    }
-  }
-
-  function renderDesignControlsHtml() {
-    return `
-      <div class="option-group">
-        <span class="eyebrow">Color Theme</span>
-        <div class="theme-grid">
-          ${THEMES.map((t) => `
-            <button type="button" class="theme-swatch ${design.theme === t.id ? 'active' : ''}" data-pick-theme="${t.id}">
-              <span class="swatch-bar" style="background:${t.bar};"></span>
-              <span style="font-size:12.5px;font-weight:600;">${t.name}</span>
-            </button>
-          `).join('')}
-        </div>
-      </div>
-
-      <div class="option-group">
-        <span class="eyebrow">Heading Font</span>
-        <div class="option-pills">
-          ${[['serif', 'Editorial Serif'], ['sans', 'Clean Sans'], ['rounded', 'Warm Rounded']].map(([id, lbl]) => `
-            <button type="button" class="opt-pill ${design.font === id ? 'active' : ''}" data-pick-font="${id}">${lbl}</button>
-          `).join('')}
-        </div>
-      </div>
-
-      <div class="option-group">
-        <span class="eyebrow">Card Shape</span>
-        <div class="option-pills">
-          ${[['cozy', 'Cozy & Round'], ['compact', 'Crisp & Compact']].map(([id, lbl]) => `
-            <button type="button" class="opt-pill ${design.density === id ? 'active' : ''}" data-pick-density="${id}">${lbl}</button>
-          `).join('')}
-        </div>
-      </div>
-
-      <div class="option-group">
-        <span class="eyebrow">Home Screen Sections</span>
-        <div class="toggle-list">
-          ${HOME_SECTIONS.map((s) => `
-            <button type="button" class="toggle-row ${design.sections[s.key] ? 'on' : ''}" data-toggle-sec="${s.key}">
-              <span>${s.label}</span>
-              <span class="toggle-switch" aria-hidden="true"></span>
-            </button>
-          `).join('')}
-        </div>
-      </div>
-    `;
-  }
-
-  function bindDesignControls(root, after) {
-    root.querySelectorAll('[data-pick-theme]').forEach((b) => {
-      b.onclick = () => { design.theme = b.dataset.pickTheme; applyDesign(); if (after) after(); showToast('Theme updated'); };
-    });
-    root.querySelectorAll('[data-pick-font]').forEach((b) => {
-      b.onclick = () => { design.font = b.dataset.pickFont; applyDesign(); if (after) after(); };
-    });
-    root.querySelectorAll('[data-pick-density]').forEach((b) => {
-      b.onclick = () => { design.density = b.dataset.pickDensity; applyDesign(); if (after) after(); };
-    });
-    root.querySelectorAll('[data-toggle-sec]').forEach((b) => {
-      b.onclick = () => {
-        const k = b.dataset.toggleSec;
-        design.sections[k] = !design.sections[k];
-        applyDesign();
-        if (after) after();
-      };
-    });
+    else renderSettings(main);
+    try { window.scrollTo({ top: keepScroll ? prevY : 0, behavior: 'instant' }); }
+    catch (e) { window.scrollTo(0, keepScroll ? prevY : 0); }
   }
 
   // 1. HOME
   function renderHome(c) {
     const doneH = state.habits.filter((h) => h.log[TODAY]).length;
     const totalH = state.habits.length;
-    const visibleHabits = state.habitCat === 'All' ? state.habits : state.habits.filter((h) => h.category === state.habitCat);
+    const vis = state.habitCat === 'All' ? state.habits : state.habits.filter((h) => h.category === state.habitCat);
     const cdDays = String(daysUntil(state.countdown.date)).padStart(2, '0');
-    const avgEnergy = Math.round(state.energy.reduce((a, b) => a + b, 0) / state.energy.length);
-    const weeksCols = window.innerWidth >= 700 ? 28 : 16;
-    const hmDays = weeksCols * 7;
-    const sec = design.sections;
 
     c.innerHTML = `
       <section class="hero-banner">
         ${heroArtSvg(doneH)}
         <div class="hero-top">
           <div>
-            <h1 class="hero-greeting" id="editNameBtn" title="Tap to edit name">${greeting()}, ${esc(state.userName)}</h1>
+            <h1 class="hero-greeting" id="editNameBtn">${greeting()}, ${esc(state.userName)}</h1>
             <p class="hero-sub">${fmtDateNice(TODAY)} · ${doneH} of ${totalH} in bloom</p>
           </div>
           <div class="hero-pills">
-            <span class="frosted-pill" title="Active streak">🔥 ${overallStreak()}</span>
-            <span class="frosted-pill" title="Total XP">🌿 ${state.xp}</span>
+            <span class="frosted-pill">🔥 ${overallStreak()}</span>
+            <span class="frosted-pill">🌿 ${state.xp}</span>
           </div>
         </div>
         <div class="hero-bottom">
           <span class="hero-quote">"${esc(state.visionQuote)}"</span>
-          <button type="button" id="themeBtnHero" class="hero-palette-btn" title="Design options" aria-label="Design options">🎨</button>
+          <button type="button" id="openDashBtn" class="frosted-pill" style="cursor:pointer;">📊 Dashboard</button>
         </div>
       </section>
 
       <section class="soft-card card-pad">
         <div class="section-head">
-          <div>
-            <h2>Habits</h2>
-            <p class="muted">${doneH} of ${totalH} done today</p>
-          </div>
+          <div><h2>Habits</h2><p class="muted">${doneH} of ${totalH} done today</p></div>
           <div class="btn-group">
-            <div class="dot-chain" aria-hidden="true">${state.habits.map((h) => `<span class="chain-dot ${h.log[TODAY] ? 'done' : ''}"></span>`).join('')}</div>
+            <div class="dot-chain">${state.habits.map((h) => `<span class="chain-dot ${h.log[TODAY] ? 'done' : ''}"></span>`).join('')}</div>
             <button type="button" id="ideasBtn" class="btn-soft" style="min-height:36px;padding:0 12px;font-size:12px;">💡 Ideas</button>
             <button type="button" id="addHabitBtn" class="circle-icon-btn" aria-label="New habit">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
@@ -384,160 +399,53 @@
         </div>
 
         <div class="habits-grid">
-          ${visibleHabits.map((h) => {
+          ${vis.map((h) => {
             const p = PASTELS[h.pastel % PASTELS.length], done = !!h.log[TODAY], st = computeStreak(h);
-            return `
-              <button type="button" class="habit-tile ${done ? 'done' : ''}" data-hid="${h.id}"
-                style="--tile-bg:${p.bg};--tile-border:${p.border};--tile-wave:${p.wave};border-radius:var(--tile-radius);">
-                <div class="habit-wave" style="height:${done ? '68%' : '18%'};">
-                  <svg viewBox="0 0 200 16" preserveAspectRatio="none"><path d="M0 10 Q50 0 100 10 T200 10 L200 16 L0 16 Z" fill="${p.wave}"/></svg>
-                </div>
-                ${flowerSvg(p.petal)}
-                <div class="habit-tile-top">
-                  <span class="habit-status-circle">${done ? '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>' : '<svg width="10" height="10" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'}</span>
-                  <span class="habit-streak-chip">${st > 0 ? `🔥 ${st}d` : h.category}</span>
-                </div>
-                <div class="habit-tile-bottom">
-                  <p class="habit-tile-name">${esc(h.name)}</p>
-                  <p class="habit-tile-sub">${done ? 'In bloom' : esc(h.sub)}</p>
-                </div>
-              </button>
-            `;
+            return `<button type="button" class="habit-tile ${done ? 'done' : ''}" data-hid="${h.id}"
+              style="--tile-bg:${p.bg};--tile-border:${p.border};--tile-wave:${p.wave};">
+              <div class="habit-wave" style="height:${done ? '68%' : '18%'};"><svg viewBox="0 0 200 16" preserveAspectRatio="none"><path d="M0 10 Q50 0 100 10 T200 10 L200 16 L0 16 Z" fill="${p.wave}"/></svg></div>
+              ${flowerSvg(p.petal)}
+              <div class="habit-tile-top">
+                <span class="habit-status-circle">${done ? '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>' : '<svg width="10" height="10" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'}</span>
+                <span class="habit-streak-chip">${st > 0 ? `🔥 ${st}d` : h.category}</span>
+              </div>
+              <div class="habit-tile-bottom"><p class="habit-tile-name">${esc(h.name)}</p><p class="habit-tile-sub">${done ? 'In bloom' : esc(h.sub)}</p></div>
+            </button>`;
           }).join('')}
         </div>
       </section>
-
-      ${(sec.energy || sec.balance) ? `
-        <div class="${sec.energy && sec.balance ? 'bento-2' : 'stack'}">
-          ${sec.energy ? `
-            <section class="soft-card card-pad">
-              <div class="section-head">
-                <div><p class="eyebrow">Energy · This week</p><h2 class="tabular">${avgEnergy}%</h2></div>
-                <span class="muted">Tap a day</span>
-              </div>
-              <div class="energy-bars">
-                ${['M','T','W','T','F','S','S'].map((lbl, i) => `
-                  <button type="button" class="e-col" data-energy-idx="${i}" title="${state.energy[i]}% energy">
-                    <span class="e-track"><span class="e-fill" style="height:${state.energy[i]}%;"></span></span>
-                    <span class="e-label">${lbl}</span>
-                  </button>
-                `).join('')}
-              </div>
-            </section>
-          ` : ''}
-          ${sec.balance ? `
-            <section class="soft-card card-pad">
-              <div class="section-head"><div><p class="eyebrow">Life Balance</p><h3>5 Core Pillars</h3></div></div>
-              <div class="balance-wrap">
-                ${polarBalanceSvg()}
-                <div class="balance-legend">
-                  ${LIFE_AREAS.map((a) => `
-                    <div class="bal-item">
-                      <span class="bal-left"><span class="bal-dot" style="background:${a.color};"></span>${a.label}</span>
-                      <strong class="tabular">${state.balance[a.key]}%</strong>
-                    </div>
-                  `).join('')}
-                </div>
-              </div>
-            </section>
-          ` : ''}
-        </div>
-      ` : ''}
-
-      ${sec.heatmap ? `
-        <section class="soft-card card-pad">
-          <div class="section-head"><h2>Consistency, last ${weeksCols} weeks</h2></div>
-          <div class="heatmap-scroll">
-            <div class="heatmap-matrix">
-              ${Array.from({ length: hmDays }, (_, i) => {
-                const d = addDays(TODAY, i - (hmDays - 1));
-                const cnt = state.habits.filter((h) => h.log[d]).length;
-                const r = totalH ? cnt / totalH : 0;
-                const lvl = r === 0 ? 0 : r < 0.34 ? 1 : r < 0.67 ? 2 : r < 1 ? 3 : 4;
-                return `<span class="hm-sq lvl-${lvl}" title="${d}: ${cnt}/${totalH}"></span>`;
-              }).join('')}
-            </div>
-          </div>
-        </section>
-      ` : ''}
 
       <section class="soft-card card-pad">
-        <div class="section-head">
-          <h2>Goals</h2>
-          <button type="button" id="seeGoalsBtn" class="link-btn">See all</button>
-        </div>
+        <div class="section-head"><h2>Goals</h2><button type="button" id="addGoalBtn" class="btn-soft" style="min-height:36px;padding:0 12px;font-size:12px;">+ Goal</button></div>
         <div class="goal-list">
-          ${state.goals.slice(0, 3).map((g) => {
+          ${state.goals.map((g) => {
             const pct = g.target ? Math.min(100, Math.round((g.current / g.target) * 100)) : 0;
-            return `
-              <div class="goal-row">
-                <div class="goal-left">
-                  ${ringSvg(pct, 36, g.color)}
-                  <div style="min-width:0"><p class="goal-title">${esc(g.title)}</p><p class="goal-sub">${g.current} / ${g.target} ${esc(g.unit)} · ${pct}%</p></div>
-                </div>
-                <button type="button" class="goal-plus" data-ginc="${g.id}">+1</button>
-              </div>
-            `;
+            return `<div class="goal-row">
+              <div class="goal-left">${ringSvg(pct, 38, g.color, 4)}<div style="min-width:0"><p class="goal-title">${esc(g.title)}</p><p class="goal-sub">${g.current} / ${g.target} ${esc(g.unit)} · ${pct}%</p></div></div>
+              <button type="button" class="goal-plus" data-ginc="${g.id}">+1</button>
+            </div>`;
           }).join('')}
         </div>
       </section>
 
-      ${sec.countdown ? `
-        <section class="countdown-card" id="editCdBtn" role="button" tabindex="0">
-          <div>
-            <p class="countdown-title">${esc(state.countdown.title)}</p>
-            <p class="countdown-date">${fmtDateNice(state.countdown.date)} ${fromKey(state.countdown.date).getFullYear()}</p>
-          </div>
-          <div class="flip-row">
-            ${cdDays.split('').map((d) => `<span class="flip-tile">${d}</span>`).join('')}
-            <span class="flip-unit">days</span>
-          </div>
-        </section>
-      ` : ''}
-
-      ${sec.letter ? `
-        <section class="soft-card card-pad">
-          <p class="eyebrow">Weekly Letter</p>
-          <p class="letter-body">You've kept a <strong>${overallStreak()}-day streak</strong> alive and bloomed <strong>${doneH} habits</strong> today. Small, quiet progress beats perfection every time — keep protecting your mornings and your peace.</p>
-          <p class="letter-sign">— Dayflow</p>
-        </section>
-      ` : ''}
-
-      ${sec.vision ? `
-        <section class="soft-card card-pad">
-          <div class="section-head"><h2>Vision board</h2></div>
-          <div class="vision-board">
-            <div class="polaroid p1"><div class="polaroid-img" style="background:#f9e6d8;">☕</div><span class="polaroid-cap">Slow mornings</span></div>
-            <div class="polaroid p2"><div class="polaroid-img" style="background:#dcebf7;">🌊</div><span class="polaroid-cap">Rest & travel</span></div>
-            <div class="polaroid p3"><div class="polaroid-img" style="background:#e3f1e7;">🌿</div><span class="polaroid-cap">Stay grounded</span></div>
-            <div class="polaroid p4"><div class="polaroid-img" style="background:#f2e4ec;">✨</div><span class="polaroid-cap">Build calmly</span></div>
-          </div>
-        </section>
-      ` : ''}
+      <section class="countdown-card" id="editCdBtn" role="button" tabindex="0">
+        <div><p class="countdown-title">${esc(state.countdown.title)}</p><p class="countdown-date">${fmtDateNice(state.countdown.date)} ${fromKey(state.countdown.date).getFullYear()}</p></div>
+        <div class="flip-row">${cdDays.split('').map((d) => `<span class="flip-tile">${d}</span>`).join('')}<span class="flip-unit">days</span></div>
+      </section>
     `;
 
-    c.querySelector('#themeBtnHero').onclick = openDesignModal;
+    c.querySelector('#openDashBtn').onclick = () => { activeTab = 'dashboard'; render(); };
     c.querySelector('#editNameBtn').onclick = openNameModal;
     c.querySelector('#addHabitBtn').onclick = openHabitModal;
     c.querySelector('#ideasBtn').onclick = openIdeasModal;
-    c.querySelector('#seeGoalsBtn').onclick = () => { activeTab = 'goals'; render(); };
-    const cdBtn = c.querySelector('#editCdBtn');
-    if (cdBtn) cdBtn.onclick = openCountdownModal;
-
+    c.querySelector('#addGoalBtn').onclick = openGoalModal;
+    c.querySelector('#editCdBtn').onclick = openCountdownModal;
     c.querySelectorAll('[data-hcat]').forEach((b) => { b.onclick = () => { state.habitCat = b.dataset.hcat; saveState(); render(); }; });
     c.querySelectorAll('[data-hid]').forEach((btn) => {
       btn.onclick = (e) => {
         const h = state.habits.find((x) => x.id === btn.dataset.hid); if (!h) return;
         const was = !!h.log[TODAY]; h.log[TODAY] = !was;
-        if (!was) { state.xp += 10; popXP(e.clientX, e.clientY, '+10 XP'); }
-        else state.xp = Math.max(0, state.xp - 10);
-        saveState(); render();
-      };
-    });
-    c.querySelectorAll('[data-energy-idx]').forEach((btn) => {
-      btn.onclick = () => {
-        const i = Number(btn.dataset.energyIdx);
-        state.energy[i] = state.energy[i] >= 95 ? 40 : Math.min(100, state.energy[i] + 15);
+        if (!was) { state.xp += 10; popXP(e.clientX, e.clientY, '+10 XP'); } else state.xp = Math.max(0, state.xp - 10);
         saveState(); render();
       };
     });
@@ -549,7 +457,142 @@
     });
   }
 
-  // 2. TODAY
+  // 2. DASHBOARD — Pro-Level Graphics & Analytics
+  function renderDashboard(c) {
+    const totalH = state.habits.length || 1;
+    const doneH = state.habits.filter((h) => h.log[TODAY]).length;
+    const dailyPct = Math.round((doneH / totalH) * 100);
+    const week = Array.from({ length: 7 }, (_, i) => addDays(TODAY, i - 6));
+    const weekLabels = week.map((d) => fromKey(d).toLocaleDateString(undefined, { weekday: 'short' }));
+    const weekVals = week.map((d) => Math.round((state.habits.filter((h) => h.log[d]).length / totalH) * 100));
+    const weeklyAvg = Math.round(weekVals.reduce((a, b) => a + b, 0) / 7);
+    const last30 = Array.from({ length: 30 }, (_, i) => addDays(TODAY, i - 29));
+    const consistencyPct = Math.round((last30.reduce((a, d) => a + state.habits.filter((h) => h.log[d]).length, 0) / (30 * totalH)) * 100);
+    const streak = overallStreak();
+    const milestones = [7, 14, 30, 60, 100];
+    const nextMs = milestones.find((m) => m > streak) || 100;
+    const msPct = Math.min(100, Math.round((streak / nextMs) * 100));
+    const avgEnergy = Math.round(state.energy.reduce((a, b) => a + b, 0) / state.energy.length);
+    const weeksCols = window.innerWidth >= 700 ? 28 : 16;
+    const hmDays = weeksCols * 7;
+
+    c.innerHTML = `
+      <section class="dash-hero">
+        <div>
+          <p class="eyebrow" style="color:rgba(255,255,255,0.78);">Pro Analytics</p>
+          <h1>Your Dashboard</h1>
+          <p class="dash-hero-sub">${doneH} habits bloomed today · ${weeklyAvg}% weekly momentum</p>
+        </div>
+        <div class="btn-group">
+          <span class="dash-badge">🔥 ${streak}d streak</span>
+          <span class="dash-badge">🌿 ${state.xp} XP</span>
+        </div>
+      </section>
+
+      <!-- 4 Radial KPI Progress Rings -->
+      <div class="kpi-rings-grid">
+        <div class="soft-card kpi-ring-card">
+          <div class="ring-box">${ringSvg(dailyPct, 82, 'var(--accent)', 7)}<div class="ring-center">${dailyPct}%</div></div>
+          <span class="kpi-label">Daily Bloom</span>
+          <span class="kpi-sub">${doneH}/${totalH} habits</span>
+        </div>
+        <div class="soft-card kpi-ring-card">
+          <div class="ring-box">${ringSvg(weeklyAvg, 82, 'var(--accent-2)', 7)}<div class="ring-center">${weeklyAvg}%</div></div>
+          <span class="kpi-label">Weekly Rate</span>
+          <span class="kpi-sub">Last 7 days</span>
+        </div>
+        <div class="soft-card kpi-ring-card">
+          <div class="ring-box">${ringSvg(consistencyPct, 82, '#5e99c9', 7)}<div class="ring-center">${consistencyPct}%</div></div>
+          <span class="kpi-label">30-Day Score</span>
+          <span class="kpi-sub">Consistency</span>
+        </div>
+        <div class="soft-card kpi-ring-card">
+          <div class="ring-box">${ringSvg(msPct, 82, '#7e63b8', 7)}<div class="ring-center">${streak}d</div></div>
+          <span class="kpi-label">Streak Goal</span>
+          <span class="kpi-sub">Next: ${nextMs}d</span>
+        </div>
+      </div>
+
+      <!-- Smooth Area Trend Chart -->
+      <section class="soft-card card-pad">
+        <div class="section-head">
+          <div><p class="eyebrow">Trend Graphic</p><h2>Weekly Completion Curve</h2></div>
+          <button type="button" id="dashGraphicsBtn" class="btn-soft" style="min-height:34px;padding:0 12px;font-size:12px;">Graphics</button>
+        </div>
+        <div class="chart-wrap">${smoothAreaChartSvg(weekVals, weekLabels)}</div>
+      </section>
+
+      <!-- Dual Pro Charts: Category Donut + 5-Pillar Radar -->
+      <div class="bento-2">
+        <section class="soft-card card-pad">
+          <div class="section-head"><div><p class="eyebrow">Breakdown</p><h3>Habit Categories</h3></div></div>
+          ${donutCategorySvg()}
+        </section>
+
+        <section class="soft-card card-pad">
+          <div class="section-head"><div><p class="eyebrow">Balance Radar</p><h3>5 Core Pillars</h3></div></div>
+          ${radarBalanceSvg()}
+        </section>
+      </div>
+
+      <!-- Energy Bars + Streak Milestones -->
+      <div class="bento-2">
+        <section class="soft-card card-pad">
+          <div class="section-head">
+            <div><p class="eyebrow">Energy · Tap a day</p><h2 class="tabular">${avgEnergy}%</h2></div>
+            <span class="muted">Weekly avg</span>
+          </div>
+          <div class="energy-bars">
+            ${['M','T','W','T','F','S','S'].map((lbl, i) => `
+              <button type="button" class="e-col" data-eidx="${i}" title="${state.energy[i]}% energy">
+                <span class="e-track"><span class="e-fill" style="height:${state.energy[i]}%;"></span></span>
+                <span class="e-label">${lbl}</span>
+              </button>
+            `).join('')}
+          </div>
+        </section>
+
+        <section class="soft-card card-pad" style="justify-content:center;">
+          <div>
+            <p class="eyebrow">Streak Milestone</p>
+            <h2 class="tabular" style="margin-top:2px;">${streak} / ${nextMs} days</h2>
+            <p class="muted" style="margin-top:4px;">${nextMs - streak} days until your next badge.</p>
+          </div>
+          <div class="milestone-track" style="margin-top:8px;"><div class="milestone-fill" style="width:${msPct}%;"></div></div>
+          <div class="milestone-stops">
+            ${milestones.map((m) => `<span style="${streak >= m ? 'color:var(--accent);font-weight:700;' : ''}">${m}d</span>`).join('')}
+          </div>
+        </section>
+      </div>
+
+      <!-- Consistency Heatmap -->
+      <section class="soft-card card-pad">
+        <div class="section-head"><h2>Consistency Matrix, ${weeksCols} weeks</h2></div>
+        <div class="heatmap-scroll">
+          <div class="heatmap-matrix">
+            ${Array.from({ length: hmDays }, (_, i) => {
+              const d = addDays(TODAY, i - (hmDays - 1));
+              const cnt = state.habits.filter((h) => h.log[d]).length;
+              const r = cnt / totalH;
+              const lvl = r === 0 ? 0 : r < 0.34 ? 1 : r < 0.67 ? 2 : r < 1 ? 3 : 4;
+              return `<span class="hm-sq lvl-${lvl}" title="${d}: ${cnt}/${totalH}"></span>`;
+            }).join('')}
+          </div>
+        </div>
+      </section>
+    `;
+
+    c.querySelector('#dashGraphicsBtn').onclick = () => { activeTab = 'settings'; render(); };
+    c.querySelectorAll('[data-eidx]').forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.eidx);
+        state.energy[i] = state.energy[i] >= 95 ? 40 : Math.min(100, state.energy[i] + 15);
+        saveState(); render();
+      };
+    });
+  }
+
+  // 3. TODAY
   function renderToday(c) {
     const week = Array.from({ length: 7 }, (_, i) => addDays(getMonday(selectedDate), i));
     const names = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -560,109 +603,40 @@
     c.innerHTML = `
       <section class="soft-card card-pad">
         <div class="section-head"><h2>Today</h2><span class="muted">${fmtDateNice(selectedDate)}</span></div>
-        <div class="week-strip">
-          ${week.map((d, i) => `
-            <button type="button" class="week-day-pill ${d === selectedDate ? 'selected' : ''}" data-dpick="${d}">
-              <span class="wd-name">${names[i]}</span>
-              <span class="wd-num">${fromKey(d).getDate()}</span>
-            </button>
-          `).join('')}
-        </div>
+        <div class="week-strip">${week.map((d, i) => `<button type="button" class="week-day-pill ${d === selectedDate ? 'selected' : ''}" data-dpick="${d}"><span class="wd-name">${names[i]}</span><span class="wd-num">${fromKey(d).getDate()}</span></button>`).join('')}</div>
       </section>
-
       <div class="plan-grid">
         <div class="stack">
           <section class="soft-card card-pad">
             <div class="pomo-row">
               <div><p class="eyebrow">${timerMode === 'focus' ? 'Calm Focus' : 'Gentle Break'}</p><div id="pomoVal" class="pomo-num">${fmtTimer(timerSec)}</div></div>
-              <div class="btn-group">
-                <button type="button" id="pomoMode" class="btn-soft">${timerMode === 'focus' ? 'Break' : 'Focus'}</button>
-                <button type="button" id="pomoToggle" class="btn-primary">${timerId ? 'Pause' : 'Start'}</button>
-              </div>
+              <div class="btn-group"><button type="button" id="pomoMode" class="btn-soft">${timerMode === 'focus' ? 'Break' : 'Focus'}</button><button type="button" id="pomoToggle" class="btn-primary">${timerId ? 'Pause' : 'Start'}</button></div>
             </div>
           </section>
-
           <section class="soft-card card-pad">
             <div class="section-head"><h3>Add Task</h3><span class="muted">${allTasks.filter((t) => t.done).length}/${allTasks.length} done</span></div>
-            <form id="taskForm" class="task-form">
-              <input id="taskInp" type="text" required placeholder="What matters today?" class="input-base"/>
-              <select id="taskSlot" class="input-base">
-                <option value="morning">Morning</option>
-                <option value="afternoon" ${slotNow === 'afternoon' ? 'selected' : ''}>Afternoon</option>
-                <option value="evening" ${slotNow === 'evening' ? 'selected' : ''}>Evening</option>
-              </select>
-              <button type="submit" class="btn-primary">Add</button>
-            </form>
-
+            <form id="taskForm" class="task-form"><input id="taskInp" type="text" required placeholder="What matters today?" class="input-base"/><select id="taskSlot" class="input-base"><option value="morning">Morning</option><option value="afternoon" ${slotNow === 'afternoon' ? 'selected' : ''}>Afternoon</option><option value="evening" ${slotNow === 'evening' ? 'selected' : ''}>Evening</option></select><button type="submit" class="btn-primary">Add</button></form>
             ${['morning', 'afternoon', 'evening'].map((slot) => {
               const items = allTasks.filter((t) => (t.slot || 'morning') === slot);
-              return `
-                <div class="stack-sm" style="margin-top:4px;">
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    <span class="eyebrow">${slot}</span>
-                    ${slot === slotNow && selectedDate === TODAY ? '<span class="now-badge">NOW</span>' : ''}
-                  </div>
-                  ${items.length ? items.map((t) => `
-                    <div class="task-row">
-                      <button type="button" data-ttog="${t.id}" class="check-circle ${t.done ? 'done' : ''}" aria-label="Toggle task">
-                        ${t.done ? '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>' : ''}
-                      </button>
-                      <span class="task-text ${t.done ? 'done' : ''}">${esc(t.text)}</span>
-                      ${t.tag ? `<span class="tag-pill">${esc(t.tag)}</span>` : ''}
-                      <button type="button" data-tdel="${t.id}" class="icon-x" aria-label="Delete">×</button>
-                    </div>
-                  `).join('') : '<p class="muted" style="font-size:12px;">Open space</p>'}
-                </div>
-              `;
+              return `<div class="stack-sm" style="margin-top:4px;"><div style="display:flex;align-items:center;gap:8px;"><span class="eyebrow">${slot}</span>${slot === slotNow && selectedDate === TODAY ? '<span class="now-badge">NOW</span>' : ''}</div>
+              ${items.length ? items.map((t) => `<div class="task-row"><button type="button" data-ttog="${t.id}" class="check-circle ${t.done ? 'done' : ''}">${t.done ? '✓' : ''}</button><span class="task-text ${t.done ? 'done' : ''}">${esc(t.text)}</span>${t.tag ? `<span class="tag-pill">${esc(t.tag)}</span>` : ''}<button type="button" data-tdel="${t.id}" class="icon-x">×</button></div>`).join('') : '<p class="muted" style="font-size:12px;">Open space</p>'}</div>`;
             }).join('')}
           </section>
-
           <section class="soft-card card-pad">
             <div class="section-head"><h3>Daily Journal</h3><span id="noteHint" class="muted">Auto-saved</span></div>
             <textarea id="noteArea" rows="3" placeholder="Write freely..." class="input-base">${esc(state.notes[selectedDate] || '')}</textarea>
           </section>
         </div>
-
         <section class="soft-card card-pad">
           <div class="section-head"><h3>Time Blocks</h3><button type="button" id="addBlkBtn" class="btn-primary">+ Block</button></div>
-          <div>
-            ${HOURS.map((hr) => {
-              const here = blocks.filter((b) => Math.floor(b.start) === hr);
-              return `
-                <div class="time-slot" data-slot="${hr}">
-                  <div class="time-label">${fmtHour(hr)}</div>
-                  <div class="time-body">
-                    ${here.map((b) => `
-                      <div class="block-card" data-blk="${b.id}">
-                        <div><div style="font-weight:600;${b.done ? 'text-decoration:line-through;opacity:0.6;' : ''}">${esc(b.title)}</div><div class="muted">${fmtRange(b.start, b.duration)}</div></div>
-                        <button type="button" data-bdel="${b.id}" class="icon-x">×</button>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
+          <div>${HOURS.map((hr) => { const here = blocks.filter((b) => Math.floor(b.start) === hr); return `<div class="time-slot" data-slot="${hr}"><div class="time-label">${fmtHour(hr)}</div><div class="time-body">${here.map((b) => `<div class="block-card" data-blk="${b.id}"><div><div style="font-weight:600;${b.done ? 'text-decoration:line-through;opacity:0.6;' : ''}">${esc(b.title)}</div><div class="muted">${fmtRange(b.start, b.duration)}</div></div><button type="button" data-bdel="${b.id}" class="icon-x">×</button></div>`).join('')}</div></div>`; }).join('')}</div>
         </section>
       </div>
     `;
-
     c.querySelectorAll('[data-dpick]').forEach((b) => { b.onclick = () => { selectedDate = b.dataset.dpick; render(); }; });
-    c.querySelector('#pomoToggle').onclick = () => {
-      if (timerId) { clearInterval(timerId); timerId = null; }
-      else timerId = setInterval(() => {
-        if (timerSec > 0) { timerSec--; const el = document.getElementById('pomoVal'); if (el) el.textContent = fmtTimer(timerSec); }
-        else { clearInterval(timerId); timerId = null; showToast('Focus session done!'); render(); }
-      }, 1000);
-      render();
-    };
+    c.querySelector('#pomoToggle').onclick = () => { if (timerId) { clearInterval(timerId); timerId = null; } else timerId = setInterval(() => { if (timerSec > 0) { timerSec--; const el = document.getElementById('pomoVal'); if (el) el.textContent = fmtTimer(timerSec); } else { clearInterval(timerId); timerId = null; showToast('Focus session done!'); render(); } }, 1000); render(); };
     c.querySelector('#pomoMode').onclick = () => { clearInterval(timerId); timerId = null; timerMode = timerMode === 'focus' ? 'break' : 'focus'; timerSec = timerMode === 'focus' ? 25 * 60 : 5 * 60; render(); };
-    c.querySelector('#taskForm').onsubmit = (e) => {
-      e.preventDefault();
-      const text = c.querySelector('#taskInp').value.trim(); if (!text) return;
-      state.tasks.push({ id: uid(), date: selectedDate, text, slot: c.querySelector('#taskSlot').value, tag: 'life', done: false });
-      saveState(); render(); showToast('Task added');
-    };
+    c.querySelector('#taskForm').onsubmit = (e) => { e.preventDefault(); const text = c.querySelector('#taskInp').value.trim(); if (!text) return; state.tasks.push({ id: uid(), date: selectedDate, text, slot: c.querySelector('#taskSlot').value, tag: 'life', done: false }); saveState(); render(); showToast('Task added'); };
     c.querySelectorAll('[data-ttog]').forEach((b) => { b.onclick = () => { const t = state.tasks.find((x) => x.id === b.dataset.ttog); if (t) { t.done = !t.done; saveState(); render(); } }; });
     c.querySelectorAll('[data-tdel]').forEach((b) => { b.onclick = () => { state.tasks = state.tasks.filter((x) => x.id !== b.dataset.tdel); saveState(); render(); }; });
     c.querySelector('#noteArea').oninput = (e) => { state.notes[selectedDate] = e.target.value; saveState(); c.querySelector('#noteHint').textContent = 'Saved'; };
@@ -671,31 +645,15 @@
     c.querySelectorAll('[data-bdel]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); state.blocks = state.blocks.filter((x) => x.id !== b.dataset.bdel); saveState(); render(); }; });
   }
 
-  // 3. CALENDAR
+  // 4. CALENDAR
   function renderCalendar(c) {
-    const y = calendarMonth.getFullYear(), m = calendarMonth.getMonth(), first = new Date(y, m, 1);
-    const off = (first.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate();
+    const y = calendarMonth.getFullYear(), m = calendarMonth.getMonth(), first = new Date(y, m, 1), off = (first.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate();
     const cells = [...Array(off).fill(null), ...Array.from({ length: dim }, (_, i) => toKey(new Date(y, m, i + 1)))];
-
     c.innerHTML = `
       <section class="soft-card card-pad">
-        <div class="section-head">
-          <h2>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
-          <div class="btn-group"><button type="button" id="prevMo" class="btn-soft">Prev</button><button type="button" id="nextMo" class="btn-soft">Next</button></div>
-        </div>
+        <div class="section-head"><h2>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2><div class="btn-group"><button type="button" id="prevMo" class="btn-soft">Prev</button><button type="button" id="nextMo" class="btn-soft">Next</button></div></div>
         <div class="cal-weekdays">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d) => `<div>${d}</div>`).join('')}</div>
-        <div class="cal-days">
-          ${cells.map((k) => {
-            if (!k) return '<div></div>';
-            return `<button type="button" class="cal-day ${k === selectedDate ? 'selected' : ''}" data-cday="${k}" style="${k === TODAY && k !== selectedDate ? 'border-color:var(--accent);' : ''}">
-              <span class="tabular" style="font-size:12.5px;font-weight:${k === TODAY ? '700' : '500'};">${fromKey(k).getDate()}</span>
-              <span class="dot-row">
-                ${state.habits.some((h) => h.log[k]) ? '<span class="mini-dot" style="background:var(--accent);"></span>' : ''}
-                ${state.tasks.some((t) => t.date === k) ? '<span class="mini-dot" style="background:var(--accent-2);"></span>' : ''}
-              </span>
-            </button>`;
-          }).join('')}
-        </div>
+        <div class="cal-days">${cells.map((k) => k ? `<button type="button" class="cal-day ${k === selectedDate ? 'selected' : ''}" data-cday="${k}" style="${k === TODAY && k !== selectedDate ? 'border-color:var(--accent);' : ''}"><span class="tabular" style="font-size:12.5px;font-weight:${k === TODAY ? '700' : '500'};">${fromKey(k).getDate()}</span><span class="dot-row">${state.habits.some((h) => h.log[k]) ? '<span class="mini-dot" style="background:var(--accent);"></span>' : ''}${state.tasks.some((t) => t.date === k) ? '<span class="mini-dot" style="background:var(--accent-2);"></span>' : ''}</span></button>` : '<div></div>').join('')}</div>
       </section>
       <section class="soft-card card-pad">
         <div class="section-head"><h3>${fmtDateNice(selectedDate)}</h3><button type="button" id="openDayBtn" class="btn-primary">Open Today</button></div>
@@ -708,30 +666,65 @@
     c.querySelector('#openDayBtn').onclick = () => { activeTab = 'today'; render(); };
   }
 
-  // 4. GOALS & DESIGN OPTIONS (Expenses removed!)
-  function renderGoalsDesign(c) {
+  // 5. SETTINGS — Colors ONLY (no themes) + Pro Graphics Options + Style + Backup
+  function renderSettings(c) {
+    const gfx = settings.graphics;
     c.innerHTML = `
       <section class="soft-card card-pad">
-        <div class="section-head"><h2>Design Options</h2><span class="muted">Personalize Dayflow</span></div>
-        ${renderDesignControlsHtml()}
-      </section>
-
-      <section class="soft-card card-pad">
-        <div class="section-head"><h2>Goals</h2><button type="button" id="addGoalBtn" class="btn-primary">+ Goal</button></div>
-        <div class="goal-list">
-          ${state.goals.map((g) => {
-            const pct = g.target ? Math.min(100, Math.round((g.current / g.target) * 100)) : 0;
-            return `<div class="goal-row">
-              <div class="goal-left">${ringSvg(pct, 36, g.color)}<div><p class="goal-title">${esc(g.title)}</p><p class="goal-sub">${g.current}/${g.target} ${esc(g.unit)} · ${pct}%</p></div></div>
-              <div class="btn-group"><button type="button" class="goal-plus" data-ginc="${g.id}">+1</button><button type="button" class="icon-x" data-gdel="${g.id}" aria-label="Delete">×</button></div>
-            </div>`;
-          }).join('')}
+        <div class="section-head"><h2>Accent Colors</h2><span class="muted">Colors only</span></div>
+        <div class="color-grid">
+          ${COLOR_PRESETS.map((p) => `
+            <button type="button" class="color-swatch-btn ${settings.primary.toLowerCase() === p.primary.toLowerCase() ? 'active' : ''}" data-cpre="${p.primary}" data-csec="${p.secondary}">
+              <span class="color-orb" style="background:linear-gradient(135deg,${p.primary} 55%,${p.secondary});"></span>
+              <span>${p.name}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="custom-color-row">
+          <div><div style="font-size:13px;font-weight:600;">Custom Color</div><div class="muted">Pick any primary & secondary shade</div></div>
+          <div class="btn-group">
+            <input type="color" id="custPrimary" class="color-picker-input" value="${settings.primary}" aria-label="Primary color"/>
+            <input type="color" id="custSecondary" class="color-picker-input" value="${settings.secondary}" aria-label="Secondary color"/>
+          </div>
         </div>
       </section>
 
       <section class="soft-card card-pad">
-        <h3>Backup & Data</h3>
-        <p class="muted">Saved locally on your Android device (offline ready).</p>
+        <div class="section-head"><h2>Dashboard Graphics</h2><span class="muted">Pro visual controls</span></div>
+        <div class="toggle-list">
+          ${[
+            ['smooth',  'Smooth Curves'],
+            ['grid',    'Chart Gridlines'],
+            ['glow',    'Glow Accents'],
+            ['animate', 'Draw Animations'],
+            ['labels',  'Point Value Labels'],
+          ].map(([k, lbl]) => `
+            <button type="button" class="toggle-row ${gfx[k] ? 'on' : ''}" data-gfx="${k}">
+              <span>${lbl}</span><span class="toggle-switch" aria-hidden="true"></span>
+            </button>
+          `).join('')}
+        </div>
+      </section>
+
+      <section class="soft-card card-pad">
+        <div class="section-head"><h2>Typography & Layout</h2></div>
+        <div class="option-group">
+          <span class="eyebrow">Heading Font</span>
+          <div class="option-pills">
+            ${[['serif','Editorial Serif'],['sans','Clean Sans'],['rounded','Warm Rounded']].map(([id, lbl]) => `<button type="button" class="opt-pill ${settings.font === id ? 'active' : ''}" data-font="${id}">${lbl}</button>`).join('')}
+          </div>
+        </div>
+        <div class="option-group">
+          <span class="eyebrow">Card Shape</span>
+          <div class="option-pills">
+            ${[['cozy','Cozy & Round'],['compact','Crisp & Compact']].map(([id, lbl]) => `<button type="button" class="opt-pill ${settings.density === id ? 'active' : ''}" data-dens="${id}">${lbl}</button>`).join('')}
+          </div>
+        </div>
+      </section>
+
+      <section class="soft-card card-pad">
+        <div class="section-head"><h3>Profile & Data</h3><button type="button" id="editProfBtn" class="btn-soft">Edit Name</button></div>
+        <p class="muted">All habits, tasks, colors, and dashboard settings stay stored locally on your device.</p>
         <div class="btn-group">
           <button type="button" id="exportBtn" class="btn-soft">Export JSON</button>
           <label class="btn-soft" style="display:inline-flex;align-items:center;cursor:pointer;">Import JSON<input id="importInp" type="file" accept="application/json" class="hidden"/></label>
@@ -740,10 +733,17 @@
       </section>
     `;
 
-    bindDesignControls(c, render);
-    c.querySelector('#addGoalBtn').onclick = openGoalModal;
-    c.querySelectorAll('[data-ginc]').forEach((b) => { b.onclick = () => { const g = state.goals.find((x) => x.id === b.dataset.ginc); if (g) { g.current = Math.min(g.target, g.current + 1); saveState(); render(); } }; });
-    c.querySelectorAll('[data-gdel]').forEach((b) => { b.onclick = () => { state.goals = state.goals.filter((x) => x.id !== b.dataset.gdel); saveState(); render(); }; });
+    c.querySelectorAll('[data-cpre]').forEach((b) => {
+      b.onclick = () => { settings.primary = b.dataset.cpre; settings.secondary = b.dataset.csec; applySettings(); render(); showToast('Color updated'); };
+    });
+    c.querySelector('#custPrimary').oninput = (e) => { settings.primary = e.target.value; applySettings(); };
+    c.querySelector('#custSecondary').oninput = (e) => { settings.secondary = e.target.value; applySettings(); };
+    c.querySelectorAll('[data-gfx]').forEach((b) => {
+      b.onclick = () => { const k = b.dataset.gfx; settings.graphics[k] = !settings.graphics[k]; applySettings(); render(); };
+    });
+    c.querySelectorAll('[data-font]').forEach((b) => { b.onclick = () => { settings.font = b.dataset.font; applySettings(); render(); }; });
+    c.querySelectorAll('[data-dens]').forEach((b) => { b.onclick = () => { settings.density = b.dataset.dens; applySettings(); render(); }; });
+    c.querySelector('#editProfBtn').onclick = openNameModal;
     c.querySelector('#exportBtn').onclick = () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
       a.download = `dayflow-backup-${TODAY}.json`; a.click(); showToast('Backup exported');
@@ -757,154 +757,50 @@
   }
 
   // Modals
-  function openDesignModal() {
-    openModal(`
-      <div class="section-head"><h3>Design Options</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
-      <div class="stack-sm" style="max-height:68vh;overflow-y:auto;">
-        ${renderDesignControlsHtml()}
-      </div>
-    `, (m) => {
-      m.querySelector('#closeM').onclick = closeModal;
-      bindDesignControls(m, () => { openDesignModal(); render(); });
-    });
-  }
-
   function openIdeasModal() {
-    openModal(`
-      <div class="section-head"><h3>Library of Ideas</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
-      <p class="muted">Tap any habit to add it straight to your garden.</p>
-      <div class="stack-sm" style="max-height:55vh;overflow-y:auto;">
-        ${IDEAS_LIBRARY.map((it, i) => `<button type="button" class="qa-item" data-idea="${i}"><span>➕</span><div><div>${esc(it.name)}</div><div class="muted">${esc(it.sub)} · ${it.category}</div></div></button>`).join('')}
-      </div>
-    `, (m) => {
+    openModal(`<div class="section-head"><h3>Library of Ideas</h3><button type="button" id="closeM" class="icon-x">✕</button></div><p class="muted">Tap any habit to add it to your garden.</p><div class="stack-sm" style="max-height:55vh;overflow-y:auto;">${IDEAS_LIBRARY.map((it, i) => `<button type="button" class="qa-item" data-idea="${i}"><span>➕</span><div><div>${esc(it.name)}</div><div class="muted">${esc(it.sub)} · ${it.category}</div></div></button>`).join('')}</div>`, (m) => {
       m.querySelector('#closeM').onclick = closeModal;
-      m.querySelectorAll('[data-idea]').forEach((b) => {
-        b.onclick = () => {
-          const it = IDEAS_LIBRARY[Number(b.dataset.idea)];
-          state.habits.push({ id: uid(), name: it.name, sub: it.sub, category: it.category, pastel: it.pastel, log: {} });
-          saveState(); closeModal(); activeTab = 'home'; render(); showToast(`Added "${it.name}"`);
-        };
-      });
+      m.querySelectorAll('[data-idea]').forEach((b) => { b.onclick = () => { const it = IDEAS_LIBRARY[Number(b.dataset.idea)]; state.habits.push({ id: uid(), name: it.name, sub: it.sub, category: it.category, pastel: it.pastel, log: {} }); saveState(); closeModal(); activeTab = 'home'; render(); showToast(`Added "${it.name}"`); }; });
     });
   }
-
   function openQuickAdd() {
-    openModal(`
-      <div class="section-head"><h3>Quick Add</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
-      <div class="stack-sm">
-        <button type="button" class="qa-item" id="qaH"><span>🌿</span><span>New Habit</span></button>
-        <button type="button" class="qa-item" id="qaT"><span>✓</span><span>New Task for Today</span></button>
-        <button type="button" class="qa-item" id="qaB"><span>◷</span><span>Schedule Time Block</span></button>
-        <button type="button" class="qa-item" id="qaI"><span>💡</span><span>Browse Habit Ideas</span></button>
-        <button type="button" class="qa-item" id="qaD"><span>🎨</span><span>Design Options</span></button>
-      </div>
-    `, (m) => {
+    openModal(`<div class="section-head"><h3>Quick Add</h3><button type="button" id="closeM" class="icon-x">✕</button></div><div class="stack-sm"><button type="button" class="qa-item" id="qaH"><span>🌿</span><span>New Habit</span></button><button type="button" class="qa-item" id="qaT"><span>✓</span><span>New Task for Today</span></button><button type="button" class="qa-item" id="qaB"><span>◷</span><span>Schedule Time Block</span></button><button type="button" class="qa-item" id="qaG"><span>◎</span><span>New Goal</span></button><button type="button" class="qa-item" id="qaS"><span>🎨</span><span>Colors & Graphics</span></button></div>`, (m) => {
       m.querySelector('#closeM').onclick = closeModal;
       m.querySelector('#qaH').onclick = openHabitModal;
-      m.querySelector('#qaT').onclick = () => { closeModal(); activeTab = 'today'; render(); setTimeout(() => document.getElementById('taskInp')?.focus(), 50); };
+      m.querySelector('#qaT').onclick = () => { closeModal(); activeTab = 'today'; render(); };
       m.querySelector('#qaB').onclick = () => openBlockModal(10);
-      m.querySelector('#qaI').onclick = openIdeasModal;
-      m.querySelector('#qaD').onclick = openDesignModal;
+      m.querySelector('#qaG').onclick = openGoalModal;
+      m.querySelector('#qaS').onclick = () => { closeModal(); activeTab = 'settings'; render(); };
     });
   }
-
   function openHabitModal() {
-    openModal(`
-      <div class="section-head"><h3>New Habit</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
-      <form id="hForm" class="stack-sm">
-        <div><label class="field-label">Name</label><input id="hName" required placeholder="e.g. Meditate 10 min" class="input-base"/></div>
-        <div class="form-row-2">
-          <div><label class="field-label">Subtitle</label><input id="hSub" placeholder="Daily" class="input-base"/></div>
-          <div><label class="field-label">Category</label><select id="hCat" class="input-base"><option>Health</option><option>Mind</option><option>Growth</option></select></div>
-        </div>
-        <div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Create</button></div></div>
-      </form>
-    `, (m) => {
+    openModal(`<div class="section-head"><h3>New Habit</h3><button type="button" id="closeM" class="icon-x">✕</button></div><form id="hForm" class="stack-sm"><div><label class="field-label">Name</label><input id="hName" required placeholder="e.g. Meditate 10 min" class="input-base"/></div><div class="form-row-2"><div><label class="field-label">Subtitle</label><input id="hSub" placeholder="Daily" class="input-base"/></div><div><label class="field-label">Category</label><select id="hCat" class="input-base"><option>Health</option><option>Mind</option><option>Growth</option></select></div></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Create</button></div></div></form>`, (m) => {
       m.querySelector('#hName').focus(); m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#hForm').onsubmit = (e) => {
-        e.preventDefault();
-        state.habits.push({ id: uid(), name: m.querySelector('#hName').value.trim(), sub: m.querySelector('#hSub').value.trim() || 'Daily', category: m.querySelector('#hCat').value, pastel: state.habits.length % PASTELS.length, log: {} });
-        saveState(); closeModal(); activeTab = 'home'; render(); showToast('Habit planted');
-      };
+      m.querySelector('#hForm').onsubmit = (e) => { e.preventDefault(); state.habits.push({ id: uid(), name: m.querySelector('#hName').value.trim(), sub: m.querySelector('#hSub').value.trim() || 'Daily', category: m.querySelector('#hCat').value, pastel: state.habits.length % PASTELS.length, log: {} }); saveState(); closeModal(); activeTab = 'home'; render(); showToast('Habit planted'); };
     });
   }
-
-  function openBlockModal(defaultHour) {
-    openModal(`
-      <div class="section-head"><h3>Time Block</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
-      <form id="bForm" class="stack-sm">
-        <div><label class="field-label">Title</label><input id="bTitle" required placeholder="e.g. Deep work" class="input-base"/></div>
-        <div class="form-row-2">
-          <div><label class="field-label">Start</label><select id="bStart" class="input-base">${HOURS.flatMap((h) => [h, h + 0.5]).map((t) => `<option value="${t}" ${t === defaultHour ? 'selected' : ''}>${Math.floor(t) % 12 || 12}:${t % 1 ? '30' : '00'} ${t >= 12 ? 'PM' : 'AM'}</option>`).join('')}</select></div>
-          <div><label class="field-label">Duration</label><select id="bDur" class="input-base">${[0.5,1,1.5,2,3].map((d) => `<option value="${d}" ${d === 1 ? 'selected' : ''}>${d} hr</option>`).join('')}</select></div>
-        </div>
-        <div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div>
-      </form>
-    `, (m) => {
+  function openBlockModal(hr) {
+    openModal(`<div class="section-head"><h3>Time Block</h3><button type="button" id="closeM" class="icon-x">✕</button></div><form id="bForm" class="stack-sm"><div><label class="field-label">Title</label><input id="bTitle" required placeholder="e.g. Deep work" class="input-base"/></div><div class="form-row-2"><div><label class="field-label">Start</label><select id="bStart" class="input-base">${HOURS.flatMap((h) => [h, h + 0.5]).map((t) => `<option value="${t}" ${t === hr ? 'selected' : ''}>${Math.floor(t) % 12 || 12}:${t % 1 ? '30' : '00'} ${t >= 12 ? 'PM' : 'AM'}</option>`).join('')}</select></div><div><label class="field-label">Duration</label><select id="bDur" class="input-base">${[0.5,1,1.5,2,3].map((d) => `<option value="${d}" ${d === 1 ? 'selected' : ''}>${d} hr</option>`).join('')}</select></div></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div></form>`, (m) => {
       m.querySelector('#bTitle').focus(); m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#bForm').onsubmit = (e) => {
-        e.preventDefault();
-        state.blocks.push({ id: uid(), date: selectedDate, title: m.querySelector('#bTitle').value.trim(), start: Number(m.querySelector('#bStart').value), duration: Number(m.querySelector('#bDur').value), done: false });
-        saveState(); closeModal(); activeTab = 'today'; render(); showToast('Scheduled');
-      };
+      m.querySelector('#bForm').onsubmit = (e) => { e.preventDefault(); state.blocks.push({ id: uid(), date: selectedDate, title: m.querySelector('#bTitle').value.trim(), start: Number(m.querySelector('#bStart').value), duration: Number(m.querySelector('#bDur').value), done: false }); saveState(); closeModal(); activeTab = 'today'; render(); showToast('Scheduled'); };
     });
   }
-
   function openGoalModal() {
-    openModal(`
-      <div class="section-head"><h3>New Goal</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
-      <form id="gForm" class="stack-sm">
-        <div><label class="field-label">Title</label><input id="gTitle" required placeholder="e.g. Read 12 books" class="input-base"/></div>
-        <div class="form-row-2">
-          <div><label class="field-label">Target</label><input id="gTarget" type="number" min="1" value="12" class="input-base"/></div>
-          <div><label class="field-label">Unit</label><input id="gUnit" value="books" class="input-base"/></div>
-        </div>
-        <div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Add</button></div></div>
-      </form>
-    `, (m) => {
+    openModal(`<div class="section-head"><h3>New Goal</h3><button type="button" id="closeM" class="icon-x">✕</button></div><form id="gForm" class="stack-sm"><div><label class="field-label">Title</label><input id="gTitle" required placeholder="e.g. Read 12 books" class="input-base"/></div><div class="form-row-2"><div><label class="field-label">Target</label><input id="gTarget" type="number" min="1" value="12" class="input-base"/></div><div><label class="field-label">Unit</label><input id="gUnit" value="books" class="input-base"/></div></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Add</button></div></div></form>`, (m) => {
       m.querySelector('#gTitle').focus(); m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#gForm').onsubmit = (e) => {
-        e.preventDefault();
-        const cols = ['#4f8f73', '#c06b82', '#5e99c9', '#c98845', '#8e71bd'];
-        state.goals.push({ id: uid(), title: m.querySelector('#gTitle').value.trim(), current: 0, target: Number(m.querySelector('#gTarget').value) || 10, unit: m.querySelector('#gUnit').value.trim() || 'steps', color: cols[state.goals.length % cols.length] });
-        saveState(); closeModal(); render(); showToast('Goal added');
-      };
+      m.querySelector('#gForm').onsubmit = (e) => { e.preventDefault(); const cols = ['#2f8566','#c0627e','#3c8bc4','#c98845','#7e63b8']; state.goals.push({ id: uid(), title: m.querySelector('#gTitle').value.trim(), current: 0, target: Number(m.querySelector('#gTarget').value) || 10, unit: m.querySelector('#gUnit').value.trim() || 'steps', color: cols[state.goals.length % cols.length] }); saveState(); closeModal(); render(); showToast('Goal added'); };
     });
   }
-
   function openCountdownModal() {
-    openModal(`
-      <div class="section-head"><h3>Edit Countdown</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
-      <form id="cdForm" class="stack-sm">
-        <div><label class="field-label">Event</label><input id="cdTitle" required value="${esc(state.countdown.title)}" class="input-base"/></div>
-        <div><label class="field-label">Date</label><input id="cdDate" type="date" required value="${state.countdown.date}" class="input-base"/></div>
-        <div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div>
-      </form>
-    `, (m) => {
+    openModal(`<div class="section-head"><h3>Edit Countdown</h3><button type="button" id="closeM" class="icon-x">✕</button></div><form id="cdForm" class="stack-sm"><div><label class="field-label">Event</label><input id="cdTitle" required value="${esc(state.countdown.title)}" class="input-base"/></div><div><label class="field-label">Date</label><input id="cdDate" type="date" required value="${state.countdown.date}" class="input-base"/></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div></form>`, (m) => {
       m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#cdForm').onsubmit = (e) => {
-        e.preventDefault(); state.countdown = { title: m.querySelector('#cdTitle').value.trim(), date: m.querySelector('#cdDate').value };
-        saveState(); closeModal(); render(); showToast('Countdown updated');
-      };
+      m.querySelector('#cdForm').onsubmit = (e) => { e.preventDefault(); state.countdown = { title: m.querySelector('#cdTitle').value.trim(), date: m.querySelector('#cdDate').value }; saveState(); closeModal(); render(); showToast('Countdown updated'); };
     });
   }
-
   function openNameModal() {
-    openModal(`
-      <div class="section-head"><h3>Your Profile</h3><button type="button" id="closeM" class="icon-x">✕</button></div>
-      <form id="nForm" class="stack-sm">
-        <div><label class="field-label">Name</label><input id="nInp" required value="${esc(state.userName)}" class="input-base"/></div>
-        <div><label class="field-label">Vision Quote</label><input id="qInp" value="${esc(state.visionQuote)}" class="input-base"/></div>
-        <div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div>
-      </form>
-    `, (m) => {
+    openModal(`<div class="section-head"><h3>Your Profile</h3><button type="button" id="closeM" class="icon-x">✕</button></div><form id="nForm" class="stack-sm"><div><label class="field-label">Name</label><input id="nInp" required value="${esc(state.userName)}" class="input-base"/></div><div><label class="field-label">Vision Quote</label><input id="qInp" value="${esc(state.visionQuote)}" class="input-base"/></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div></form>`, (m) => {
       m.querySelector('#nInp').focus(); m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#nForm').onsubmit = (e) => {
-        e.preventDefault();
-        state.userName = m.querySelector('#nInp').value.trim() || 'Friend';
-        state.visionQuote = m.querySelector('#qInp').value.trim() || 'Build calmly, live fully.';
-        saveState(); closeModal(); render();
-      };
+      m.querySelector('#nForm').onsubmit = (e) => { e.preventDefault(); state.userName = m.querySelector('#nInp').value.trim() || 'Friend'; state.visionQuote = m.querySelector('#qInp').value.trim() || 'Build calmly, live fully.'; saveState(); closeModal(); render(); };
     });
   }
 
@@ -912,7 +808,6 @@
   document.getElementById('railLogoBtn').onclick = () => { activeTab = 'home'; render(); };
   document.getElementById('railAddBtn').onclick = openQuickAdd;
   document.getElementById('fabBtn').onclick = openQuickAdd;
-  document.getElementById('paletteRailBtn').onclick = openDesignModal;
 
   render();
 })();
