@@ -97,6 +97,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient());
         webView.addJavascriptInterface(new DayflowBridge(), "DayflowNative");
 
+        try { ReminderReceiver.ensureChannel(this); } catch (Throwable ignored) {}
         try { registerDownloadReceiver(); } catch (Throwable ignored) {}
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -202,12 +203,93 @@ public class MainActivity extends Activity {
             });
         }
 
+        private int reminderIdFor(String title, String body) {
+            String key = (title != null ? title : "") + "|" + (body != null ? body : "");
+            int h = key.hashCode();
+            if (h == Integer.MIN_VALUE) h = 0;
+            return (Math.abs(h) % 900000) + 1000;
+        }
+
+        private long parseIsoMillis(String iso) {
+            if (iso == null || iso.trim().isEmpty()) return System.currentTimeMillis() + 60000L;
+            String s = iso.trim();
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    return java.time.Instant.parse(s).toEpochMilli();
+                }
+            } catch (Throwable ignored) {}
+            String[] fmts = new String[] {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+                "yyyy-MM-dd'T'HH:mm:ssX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'"
+            };
+            for (String f : fmts) {
+                try {
+                    java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(f, java.util.Locale.US);
+                    sdf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                    java.util.Date d = sdf.parse(s);
+                    if (d != null) return d.getTime();
+                } catch (Throwable ignored) {}
+            }
+            return System.currentTimeMillis() + 60000L;
+        }
+
+        private void ensureNotifPermission() {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 2001);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            runOnUiThread(this::ensureNotifPermission);
+        }
+
+        @JavascriptInterface
+        public void showNotification(final String title, final String body) {
+            runOnUiThread(() -> {
+                try {
+                    ensureNotifPermission();
+                    String t = (title != null && !title.trim().isEmpty()) ? title : "Dayflow";
+                    String b = body != null ? body : "";
+                    ReminderReceiver.showNow(MainActivity.this, reminderIdFor(t, b), t, b);
+                } catch (Throwable ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void cancelReminder(final String title, final String body) {
+            runOnUiThread(() -> {
+                try {
+                    String t = (title != null && !title.trim().isEmpty()) ? title : "Dayflow";
+                    String b = body != null ? body : "";
+                    ReminderReceiver.cancel(MainActivity.this, reminderIdFor(t, b));
+                } catch (Throwable ignored) {}
+            });
+        }
+
         @JavascriptInterface
         public void scheduleReminder(final String title, final String body, final String timeISO) {
             runOnUiThread(() -> {
                 try {
-                    Toast.makeText(MainActivity.this, title + ": " + body + " scheduled", Toast.LENGTH_SHORT).show();
-                } catch (Exception ignored) {}
+                    ensureNotifPermission();
+                    String t = (title != null && !title.trim().isEmpty()) ? title : "Dayflow";
+                    String b = body != null ? body : "";
+                    long triggerMs = parseIsoMillis(timeISO);
+                    if (triggerMs < System.currentTimeMillis() + 1000L) {
+                        triggerMs = System.currentTimeMillis() + 5000L;
+                    }
+                    String bl = b.toLowerCase(java.util.Locale.US);
+                    boolean repeatDaily = bl.contains("morning plan") || bl.contains("evening check-in");
+                    ReminderReceiver.scheduleAt(MainActivity.this, reminderIdFor(t, b), t, b, triggerMs, repeatDaily);
+                    Toast.makeText(MainActivity.this, "Reminder scheduled", Toast.LENGTH_SHORT).show();
+                } catch (Throwable ignored) {}
             });
         }
 

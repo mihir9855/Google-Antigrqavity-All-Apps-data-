@@ -497,6 +497,10 @@
         osc.start(); osc.stop(ctx.currentTime + 0.45);
       }
     } catch (e) {}
+    if (window.DayflowNative && typeof window.DayflowNative.showNotification === 'function') {
+      try { window.DayflowNative.showNotification('Dayflow', body); } catch (e) {}
+      return;
+    }
     if ('Notification' in window && Notification.permission === 'granted') {
       try { new Notification('Dayflow', { body }); } catch (e) {}
     }
@@ -1612,14 +1616,28 @@
     c.querySelector('#toggleMornRem').onclick = () => { state.reminders.morningEnabled = !state.reminders.morningEnabled; saveState(); render(); };
     c.querySelector('#toggleEveRem').onclick = () => { state.reminders.eveningEnabled = !state.reminders.eveningEnabled; saveState(); render(); };
     c.querySelector('#toggleFocusAlert').onclick = () => { state.reminders.focusAlert = state.reminders.focusAlert === false ? true : false; saveState(); render(); };
-    c.querySelector('#testNotifBtn').onclick = () => { triggerFocusAlert('Test alert from Dayflow'); showToast('Test alert sent'); };
+    c.querySelector('#testNotifBtn').onclick = () => {
+      if (window.DayflowNative && typeof window.DayflowNative.requestNotificationPermission === 'function') {
+        try { window.DayflowNative.requestNotificationPermission(); } catch (e) {}
+      }
+      triggerFocusAlert('Test alert from Dayflow — notifications are working!');
+      showToast('Test alert sent');
+    };
     c.querySelector('#saveRemBtn').onclick = () => {
       state.reminders.morningTime = c.querySelector('#remMorn').value || '08:00';
       state.reminders.eveningTime = c.querySelector('#remEve').value || '20:30';
       saveState();
       let scheduled = false;
-      if (state.reminders.morningEnabled) scheduled = scheduleReminderBridge('Time for your morning plan', state.reminders.morningTime) || scheduled;
-      if (state.reminders.eveningEnabled) scheduled = scheduleReminderBridge('Evening check-in', state.reminders.eveningTime) || scheduled;
+      if (state.reminders.morningEnabled) {
+        scheduled = scheduleReminderBridge('Time for your morning plan', state.reminders.morningTime) || scheduled;
+      } else if (window.DayflowNative && typeof window.DayflowNative.cancelReminder === 'function') {
+        try { window.DayflowNative.cancelReminder('Dayflow', 'Time for your morning plan'); } catch (e) {}
+      }
+      if (state.reminders.eveningEnabled) {
+        scheduled = scheduleReminderBridge('Evening check-in', state.reminders.eveningTime) || scheduled;
+      } else if (window.DayflowNative && typeof window.DayflowNative.cancelReminder === 'function') {
+        try { window.DayflowNative.cancelReminder('Dayflow', 'Evening check-in'); } catch (e) {}
+      }
       showToast(scheduled ? 'Reminders scheduled' : (window.DayflowNative ? 'Saved' : 'Saved. Timed alerts work in the Android app only.'));
     };
     c.querySelector('#exportBtn').onclick = () => {
