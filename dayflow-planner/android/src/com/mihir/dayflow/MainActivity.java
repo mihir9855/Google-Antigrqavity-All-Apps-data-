@@ -91,6 +91,12 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new DayflowBridge(), "DayflowNative");
 
         registerDownloadReceiver();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                this::handleAndroidBack
+            );
+        }
         webView.loadUrl("file:///android_asset/www/index.html");
     }
 
@@ -222,13 +228,26 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void handleAndroidBack() {
+        if (webView == null) {
+            finish();
+            return;
+        }
+        webView.evaluateJavascript("window.DayflowBack ? window.DayflowBack() : false", value -> {
+            if ("true".equals(value)) {
+                return; // Handled inside Dayflow (closed modal, previous step, or previous tab)
+            }
+            if (webView.canGoBack()) {
+                webView.goBack();
+            } else {
+                finish();
+            }
+        });
+    }
+
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
+        handleAndroidBack();
     }
 
     @Override

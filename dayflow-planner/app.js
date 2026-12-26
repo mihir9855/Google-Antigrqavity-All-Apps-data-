@@ -249,6 +249,14 @@
   autoBackupIfNeeded();
 
   let activeTab = 'home';
+  const tabHistory = [];
+  function setTab(nextTab) {
+    if (nextTab === activeTab) return;
+    tabHistory.push(activeTab);
+    if (tabHistory.length > 20) tabHistory.shift();
+    activeTab = nextTab;
+    render();
+  }
   let selectedDate = TODAY;
   let planView = 'week'; // 'week' | 'month' | 'workshop' | 'family'
   let calendarMonth = new Date(fromKey(TODAY).getFullYear(), fromKey(TODAY).getMonth(), 1);
@@ -420,9 +428,17 @@
   }
 
   function blocksForDate(dateKey) {
-    const dow = fromKey(dateKey).getDay();
+    const dt = fromKey(dateKey);
+    const dow = dt.getDay();
+    const dom = dt.getDate();
     return state.blocks
-      .filter((b) => b.date === dateKey || (b.recurringWeekly && b.weekday === dow))
+      .filter((b) => {
+        if (b.date === dateKey) return true;
+        if (b.repeat === 'daily' && b.date <= dateKey) return true;
+        if ((b.repeat === 'weekly' || b.recurringWeekly) && (b.weekday ?? fromKey(b.date).getDay()) === dow) return true;
+        if (b.repeat === 'monthly' && fromKey(b.date).getDate() === dom && b.date <= dateKey) return true;
+        return false;
+      })
       .sort((a, b) => a.start - b.start);
   }
 
@@ -1169,8 +1185,11 @@
       { id: '_wake', kind: 'anchor', style: 'morning', icon: '⏰', title: 'Rise and Shine', start: wakeHr, duration: 0.5, recurring: true, done: Boolean(sl.wakeTime) },
       ...blocks.map((b) => ({
         id: b.id, kind: 'block', style: b.protected ? 'night' : 'block',
-        icon: b.protected ? '🛡️' : '⏱', title: b.title, start: b.start, duration: b.duration,
-        recurring: Boolean(b.recurringWeekly), protected: Boolean(b.protected), done: Boolean(b.done),
+        icon: b.icon || (b.protected ? '🛡️' : '⏱'), title: b.title, start: b.start, duration: b.duration,
+        color: b.color || '', subtasks: Array.isArray(b.subtasks) ? b.subtasks : [],
+        notes: b.notes || '', alerts: Array.isArray(b.alerts) ? b.alerts : [],
+        recurring: Boolean(b.recurringWeekly || (b.repeat && b.repeat !== 'once')),
+        protected: Boolean(b.protected), done: Boolean(b.done),
       })),
       { id: '_bed', kind: 'anchor', style: 'night', icon: '🌙', title: 'Wind Down', start: bedHr, duration: 0.5, recurring: true, done: Boolean(sl.bedtime) },
     ].sort((a, b) => a.start - b.start);
@@ -1180,16 +1199,20 @@
     let out = '<div class="tl-wrap">';
     for (let i = 0; i < items.length; i++) {
       const it = items[i], next = items[i + 1], isNight = it.style === 'night';
+      const nodeStyle = it.color ? `style="border-color:${esc(it.color)};background:color-mix(in srgb,${esc(it.color)} 20%,var(--surface));"` : '';
+      const ringStyle = (!it.done && it.color) ? `style="border-color:${esc(it.color)};"` : '';
+      const subBadge = it.subtasks && it.subtasks.length ? `<span>· ${it.subtasks.filter((x) => x.done).length}/${it.subtasks.length} steps</span>` : '';
+      const alertBadge = it.alerts && it.alerts.length ? '<span title="Alert set">🔔</span>' : '';
       out += `<div class="tl-item">
         <div class="tl-time">${fmtClockShort(it.start)}</div>
-        <div class="tl-rail-col"><div class="tl-node ${it.style} ${it.done ? 'done' : ''}" aria-hidden="true">${it.icon}</div></div>
-        <div class="tl-content" ${it.kind === 'anchor' ? 'data-tl-sleep="1" style="cursor:pointer;"' : ''}>
-          <div class="tl-meta"><span>${fmtRange(it.start, it.duration)}</span>${it.recurring ? '<span title="Repeats">↻</span>' : ''}${it.protected ? '<span>· Protected</span>' : ''}</div>
+        <div class="tl-rail-col"><div class="tl-node ${it.style} ${it.done ? 'done' : ''}" ${nodeStyle} aria-hidden="true">${esc(it.icon)}</div></div>
+        <div class="tl-content" ${it.kind === 'anchor' ? 'data-tl-sleep="1" style="cursor:pointer;"' : `data-bdet="${it.id}" style="cursor:pointer;"`}>
+          <div class="tl-meta"><span>${fmtRange(it.start, it.duration)}</span>${it.recurring ? '<span title="Repeats">↻</span>' : ''}${alertBadge}${it.protected ? '<span>· Protected</span>' : ''}${subBadge}</div>
           <div class="tl-title ${it.done ? 'done' : ''}">${esc(it.title)}</div>
         </div>
         <div class="tl-actions">
           <button type="button" class="tl-ring-btn" ${it.kind === 'block' ? `data-btog="${it.id}"` : 'data-tl-sleep="1"'} aria-label="Toggle ${esc(it.title)}">
-            <span class="tl-ring ${isNight ? 'night' : ''} ${it.done ? 'done' : ''}">${it.done ? '✓' : ''}</span>
+            <span class="tl-ring ${isNight ? 'night' : ''} ${it.done ? 'done' : ''}" ${ringStyle}>${it.done ? '✓' : ''}</span>
           </button>
           ${it.kind === 'block' ? `<button type="button" class="icon-btn danger" data-bdel="${it.id}" aria-label="Delete block">×</button>` : ''}
         </div>
@@ -1465,6 +1488,7 @@
     c.querySelectorAll('[data-tl-add]').forEach((b) => { b.onclick = () => openBlockModal(Number(b.dataset.tlAdd)); });
     c.querySelectorAll('[data-tl-sleep]').forEach((el) => { el.onclick = openSleepModal; });
     c.querySelectorAll('[data-btog]').forEach((b) => { b.onclick = () => { const blk = state.blocks.find((x) => x.id === b.dataset.btog); if (blk) { blk.done = !blk.done; saveState(); render(); } }; });
+    c.querySelectorAll('[data-bdet]').forEach((el) => { el.onclick = () => openBlockDetailModal(el.dataset.bdet); });
     c.querySelectorAll('[data-bdel]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); state.blocks = state.blocks.filter((x) => x.id !== b.dataset.bdel); saveState(); render(); showToast('Block removed'); }; });
     const pm = c.querySelector('#prevMo'); if (pm) pm.onclick = () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1); render(); };
     const nm = c.querySelector('#nextMo'); if (nm) nm.onclick = () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1); render(); };
@@ -1797,27 +1821,247 @@
     });
   }
 
-  function openBlockModal(hr) {
-    openModal(`<div class="section-head"><h3>Time Block</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+  const BLOCK_ICONS = ['⏱','💼','💪','📚','🧘','🏠','🍽️','🛠️','📞','🎨','🚗','🌙'];
+  const BLOCK_COLORS = [
+    { hex: '#06b6d4', name: 'Cyan' },
+    { hex: '#6366f1', name: 'Indigo' },
+    { hex: '#10b981', name: 'Green' },
+    { hex: '#f59e0b', name: 'Amber' },
+    { hex: '#f43f5e', name: 'Rose' },
+    { hex: '#38bdf8', name: 'Sky' },
+    { hex: '#8b5cf6', name: 'Violet' },
+  ];
+  const ALERT_OPTS = [
+    { id: 'start',  label: 'At start of task', offsetMin: 0 },
+    { id: 'before', label: '15m before start', offsetMin: -15 },
+    { id: 'end',    label: 'At end of task',   offsetMin: null },
+  ];
+
+  function hrFloatToTimeInput(hrFloat) {
+    const h = Math.max(0, Math.min(23, Math.floor(hrFloat)));
+    const m = Math.max(0, Math.min(59, Math.round((hrFloat - Math.floor(hrFloat)) * 60)));
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+  function timeInputToHrFloat(str) {
+    if (!str || !str.includes(':')) return 9;
+    const [h, m] = str.split(':').map(Number);
+    return (h || 0) + (m || 0) / 60;
+  }
+
+  function scheduleBlockAlerts(block) {
+    if (!block.alerts || !block.alerts.length) return;
+    if (!window.DayflowNative || typeof window.DayflowNative.scheduleReminder !== 'function') return;
+    const base = fromKey(block.date);
+    const sh = Math.floor(block.start), sm = Math.round((block.start - sh) * 60);
+    base.setHours(sh, sm, 0, 0);
+    block.alerts.forEach((aid) => {
+      const dt = new Date(base.getTime());
+      let body = `Starting: ${block.title}`;
+      if (aid === 'before') { dt.setMinutes(dt.getMinutes() - 15); body = `In 15 min: ${block.title}`; }
+      else if (aid === 'end') { dt.setMinutes(dt.getMinutes() + Math.round(block.duration * 60)); body = `Finished: ${block.title}`; }
+      if (dt.getTime() > Date.now()) {
+        try { window.DayflowNative.scheduleReminder('Dayflow', body, dt.toISOString()); } catch (e) {}
+      }
+    });
+  }
+
+  function openBlockDetailModal(id) {
+    const b = state.blocks.find((x) => x.id === id);
+    if (!b) return;
+    const subs = Array.isArray(b.subtasks) ? b.subtasks : [];
+    openModal(`<div class="section-head"><h3>${esc(b.icon || '⏱')} ${esc(b.title)}</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <p class="muted">${fmtDateNice(b.date)} · ${fmtRange(b.start, b.duration)}${b.repeat && b.repeat !== 'once' ? ` · ${esc(b.repeat)}` : ''}${b.protected ? ' · Protected' : ''}</p>
+      ${b.notes ? `<div class="goal-card"><p class="body-text">${esc(b.notes)}</p></div>` : ''}
+      ${subs.length ? `<div class="stack-sm"><span class="eyebrow">Subtasks</span>${subs.map((st, idx) => `<button type="button" class="btn-soft" style="width:100%;justify-content:flex-start;" data-stog="${idx}">${st.done ? '✓ ' : '○ '}${esc(st.text)}</button>`).join('')}</div>` : '<p class="muted">No subtasks added.</p>'}
+      <div class="modal-footer">
+        <button type="button" id="delBlkD" class="btn-danger">Delete</button>
+        <button type="button" id="editBlkD" class="btn-primary">Edit</button>
+      </div>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelectorAll('[data-stog]').forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.stog);
+          b.subtasks[idx].done = !b.subtasks[idx].done;
+          saveState(); openBlockDetailModal(id); render();
+        };
+      });
+      m.querySelector('#delBlkD').onclick = () => {
+        if (!confirm('Delete this block?')) return;
+        state.blocks = state.blocks.filter((x) => x.id !== id);
+        saveState(); closeModal(); render(); showToast('Block deleted');
+      };
+      m.querySelector('#editBlkD').onclick = () => openBlockModal(b.start, b);
+    });
+  }
+
+  function openBlockModal(hr, existing) {
+    const isEdit = Boolean(existing);
+    let selIcon = (existing && existing.icon) || '⏱';
+    let selDur = (existing && Number(existing.duration)) || 1;
+    let selColor = (existing && existing.color) || '#06b6d4';
+    let selRepeat = (existing && existing.repeat) || ((existing && existing.recurringWeekly) ? 'weekly' : 'once');
+    let selAlerts = existing && Array.isArray(existing.alerts) ? [...existing.alerts] : ['start'];
+    let subtasks = existing && Array.isArray(existing.subtasks) ? existing.subtasks.map((x) => ({ ...x })) : [];
+
+    // Recent unique blocks for one-tap suggestions
+    const recents = [];
+    const seenTitles = new Set();
+    for (let i = state.blocks.length - 1; i >= 0 && recents.length < 3; i--) {
+      const b = state.blocks[i];
+      if (!seenTitles.has(b.title.toLowerCase())) {
+        seenTitles.add(b.title.toLowerCase());
+        recents.push(b);
+      }
+    }
+
+    const durs = [[0.25,'15m'],[0.5,'30m'],[0.75,'45m'],[1,'1h'],[1.5,'1.5h'],[2,'2h']];
+    const startVal = hrFloatToTimeInput(existing ? existing.start : (hr ?? 9));
+    const dateVal = (existing && existing.date) || selectedDate;
+
+    openModal(`<div class="section-head"><h3>${isEdit ? 'Edit Task' : 'New Task'}</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
       <form id="bForm" class="stack-sm">
-        <div><label class="field-label">Title</label><input id="bTitle" class="input-base" required placeholder="e.g. Deep focus"/></div>
-        <div class="form-row-2">
-          <div><label class="field-label">Start</label><select id="bStart" class="input-base">${HOURS.flatMap((h) => [h, h + 0.5]).map((v) => `<option value="${v}" ${v === hr ? 'selected' : ''}>${Math.floor(v) % 12 || 12}:${v % 1 ? '30' : '00'} ${v >= 12 ? 'PM' : 'AM'}</option>`).join('')}</select></div>
-          <div><label class="field-label">Duration</label><select id="bDur" class="input-base">${[0.5,1,1.5,2,3].map((d) => `<option value="${d}" ${d === 1 ? 'selected' : ''}>${d} hr</option>`).join('')}</select></div>
+        <div class="st-title-row">
+          <button type="button" id="iconPickBtn" class="st-icon-btn" aria-label="Choose icon">${selIcon}</button>
+          <input id="bTitle" class="input-base" required value="${esc(existing ? existing.title : '')}" placeholder="Answer Emails, Work mode on..."/>
         </div>
-        <label style="display:flex;align-items:center;gap:8px;min-height:44px;"><input id="bProt" type="checkbox"/><span>Protected (Family time — cannot be scheduled over)</span></label>
-        <div class="modal-footer"><span></span><button type="submit" class="btn-primary">Save</button></div>
+        <div id="iconGrid" class="st-icon-grid hidden">
+          ${BLOCK_ICONS.map((ic) => `<button type="button" class="st-ico-opt ${ic === selIcon ? 'active' : ''}" data-ic="${ic}">${ic}</button>`).join('')}
+        </div>
+
+        ${!isEdit && recents.length ? `<div class="st-recent-list">
+          ${recents.map((r, ri) => `<button type="button" class="st-recent-item" data-rec="${ri}">
+            <span class="st-recent-ico">${esc(r.icon || '⏱')}</span>
+            <div><div class="st-recent-meta">${fmtRange(r.start, r.duration)} (${Math.round(r.duration * 60)}m)</div><div class="st-recent-title">${esc(r.title)}</div></div>
+          </button>`).join('')}
+        </div>` : ''}
+
+        <div class="field-label" style="margin-top:4px;">When?</div>
+        <div class="form-row-2">
+          <input id="bTime" type="time" class="input-base" value="${startVal}" aria-label="Start time"/>
+          <input id="bDate" type="date" class="input-base" value="${dateVal}" aria-label="Date"/>
+        </div>
+
+        <div class="field-label" style="margin-top:4px;">How long?</div>
+        <div class="st-dur-bar">
+          ${durs.map(([v, lbl]) => `<button type="button" class="st-dur-btn ${selDur === v ? 'active' : ''}" data-dur="${v}">${lbl}</button>`).join('')}
+        </div>
+
+        <div class="field-label" style="margin-top:4px;">What color?</div>
+        <div class="st-color-row">
+          ${BLOCK_COLORS.map((c) => `<button type="button" class="st-color-dot ${selColor === c.hex ? 'active' : ''}" data-col="${c.hex}" aria-label="${c.name}"><i style="background:${c.hex};"></i></button>`).join('')}
+        </div>
+
+        <div class="field-label" style="margin-top:4px;">How often?</div>
+        <div class="seg-bar">
+          ${[['once','Once'],['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([id, lbl]) => `<button type="button" class="seg-btn ${selRepeat === id ? 'active' : ''}" data-rep="${id}">${lbl}</button>`).join('')}
+        </div>
+
+        <div class="field-label" style="margin-top:4px;">Needs alerts?</div>
+        <div class="st-alert-list">
+          ${ALERT_OPTS.map((a) => `<button type="button" class="st-alert-btn ${selAlerts.includes(a.id) ? 'active' : ''}" data-al="${a.id}"><span>🔔 ${a.label}</span><span>${selAlerts.includes(a.id) ? 'ON' : 'OFF'}</span></button>`).join('')}
+        </div>
+
+        <div class="field-label" style="margin-top:4px;">Any details?</div>
+        <div class="st-detail-box">
+          <button type="button" id="addSubBtn" class="st-sub-head">+ Add Subtask</button>
+          <div id="subList" class="st-sub-list"></div>
+          <textarea id="bNotes" class="st-notes-inp" rows="2" placeholder="Add notes, meeting links or phone numbers...">${esc(existing ? (existing.notes || '') : '')}</textarea>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;min-height:40px;"><input id="bProt" type="checkbox" ${existing && existing.protected ? 'checked' : ''}/><span>Protected (Family time — cannot be scheduled over)</span></label>
+        <div class="modal-footer"><span></span><button type="submit" class="btn-primary" style="width:100%;">${isEdit ? 'Save Changes' : 'Create Task'}</button></div>
       </form>`, (m) => {
       m.querySelector('#closeM').onclick = closeModal;
+
+      const renderSubs = () => {
+        const box = m.querySelector('#subList');
+        box.innerHTML = subtasks.map((st, idx) => `<div class="st-sub-row">
+          <input type="text" class="input-base" data-sinp="${idx}" value="${esc(st.text)}" placeholder="Subtask step..." style="min-height:38px;"/>
+          <button type="button" class="icon-btn danger" data-sdel="${idx}" style="width:38px;height:38px;" aria-label="Remove subtask">×</button>
+        </div>`).join('');
+        box.querySelectorAll('[data-sinp]').forEach((inp) => { inp.oninput = () => { subtasks[Number(inp.dataset.sinp)].text = inp.value; }; });
+        box.querySelectorAll('[data-sdel]').forEach((btn) => { btn.onclick = () => { subtasks.splice(Number(btn.dataset.sdel), 1); renderSubs(); }; });
+      };
+      renderSubs();
+
+      m.querySelector('#addSubBtn').onclick = () => { subtasks.push({ id: uid(), text: '', done: false }); renderSubs(); };
+
+      const iconBtn = m.querySelector('#iconPickBtn');
+      const iconGrid = m.querySelector('#iconGrid');
+      iconBtn.onclick = () => iconGrid.classList.toggle('hidden');
+      iconGrid.querySelectorAll('[data-ic]').forEach((b) => {
+        b.onclick = () => {
+          selIcon = b.dataset.ic; iconBtn.textContent = selIcon;
+          iconGrid.querySelectorAll('[data-ic]').forEach((x) => x.classList.toggle('active', x === b));
+          iconGrid.classList.add('hidden');
+        };
+      });
+
+      m.querySelectorAll('[data-rec]').forEach((b) => {
+        b.onclick = () => {
+          const r = recents[Number(b.dataset.rec)];
+          m.querySelector('#bTitle').value = r.title;
+          if (r.icon) { selIcon = r.icon; iconBtn.textContent = selIcon; }
+          if (r.color) { selColor = r.color; m.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('active', x.dataset.col === selColor)); }
+          selDur = Number(r.duration) || 1;
+          m.querySelectorAll('[data-dur]').forEach((x) => x.classList.toggle('active', Number(x.dataset.dur) === selDur));
+        };
+      });
+
+      m.querySelectorAll('[data-dur]').forEach((b) => {
+        b.onclick = () => { selDur = Number(b.dataset.dur); m.querySelectorAll('[data-dur]').forEach((x) => x.classList.toggle('active', x === b)); };
+      });
+      m.querySelectorAll('[data-col]').forEach((b) => {
+        b.onclick = () => { selColor = b.dataset.col; m.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('active', x === b)); };
+      });
+      m.querySelectorAll('[data-rep]').forEach((b) => {
+        b.onclick = () => { selRepeat = b.dataset.rep; m.querySelectorAll('[data-rep]').forEach((x) => x.classList.toggle('active', x === b)); };
+      });
+      m.querySelectorAll('[data-al]').forEach((b) => {
+        b.onclick = () => {
+          const id = b.dataset.al;
+          selAlerts = selAlerts.includes(id) ? selAlerts.filter((x) => x !== id) : [...selAlerts, id];
+          const on = selAlerts.includes(id);
+          b.classList.toggle('active', on);
+          b.lastElementChild.textContent = on ? 'ON' : 'OFF';
+        };
+      });
+
       m.querySelector('#bForm').onsubmit = (e) => {
         e.preventDefault();
-        const start = Number(m.querySelector('#bStart').value);
-        const dur = Number(m.querySelector('#bDur').value);
-        const conflict = hasProtectedOverlap(selectedDate, start, dur);
-        if (conflict) { showToast(`Blocked: overlaps protected "${conflict.title}"`); return; }
+        const start = timeInputToHrFloat(m.querySelector('#bTime').value);
+        const targetDate = m.querySelector('#bDate').value || selectedDate;
         const prot = m.querySelector('#bProt').checked;
-        state.blocks.push({ id: uid(), date: selectedDate, title: m.querySelector('#bTitle').value.trim(), start, duration: dur, done: false, protected: prot, recurringWeekly: prot, weekday: fromKey(selectedDate).getDay() });
-        saveState(); closeModal(); planView = 'week'; activeTab = 'plan'; render(); showToast('Block scheduled');
+        if (!isEdit) {
+          const conflict = hasProtectedOverlap(targetDate, start, selDur);
+          if (conflict) { showToast(`Blocked: overlaps protected "${conflict.title}"`); return; }
+        }
+        const cleanSubs = subtasks.filter((st) => st.text.trim());
+        const obj = {
+          id: existing ? existing.id : uid(),
+          date: targetDate,
+          title: m.querySelector('#bTitle').value.trim(),
+          start, duration: selDur,
+          icon: selIcon, color: selColor,
+          repeat: selRepeat,
+          recurringWeekly: selRepeat === 'weekly' || prot,
+          weekday: fromKey(targetDate).getDay(),
+          alerts: selAlerts,
+          subtasks: cleanSubs,
+          notes: m.querySelector('#bNotes').value.trim(),
+          protected: prot,
+          done: existing ? existing.done : false,
+        };
+        if (isEdit) {
+          const idx = state.blocks.findIndex((x) => x.id === existing.id);
+          if (idx !== -1) state.blocks[idx] = obj;
+        } else {
+          state.blocks.push(obj);
+        }
+        selectedDate = targetDate;
+        scheduleBlockAlerts(obj);
+        saveState(); closeModal(); planView = 'week'; activeTab = 'plan'; render();
+        showToast(isEdit ? 'Task updated' : 'Task scheduled');
       };
     });
   }
@@ -1981,8 +2225,27 @@
     });
   }
 
+  /* ── Android Back Press Handler ── */
+  window.DayflowBack = function () {
+    if (welcomeEl && !welcomeEl.classList.contains('hidden')) {
+      if (obStep > 0) { obStep--; renderOnboarding(); return true; }
+      return false;
+    }
+    if (modalBackdrop && !modalBackdrop.classList.contains('hidden')) {
+      closeModal();
+      return true;
+    }
+    if (activeTab !== 'home') {
+      const prev = tabHistory.pop() || 'home';
+      activeTab = prev;
+      render();
+      return true;
+    }
+    return false;
+  };
+
   /* ── Navigation Bindings ── */
-  document.querySelectorAll('.tab-btn').forEach((b) => { b.onclick = () => { activeTab = b.dataset.tab; render(); }; });
+  document.querySelectorAll('.tab-btn').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
   document.getElementById('railLogoBtn').onclick = () => { activeTab = 'home'; render(); };
   document.getElementById('topLogoBtn').onclick = () => { activeTab = 'home'; render(); };
   document.getElementById('railAddBtn').onclick = openQuickAdd;
