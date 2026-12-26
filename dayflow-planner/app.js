@@ -9,10 +9,10 @@
 
   const APP_VERSION = (window.DayflowNative && typeof window.DayflowNative.getVersionName === 'function')
     ? window.DayflowNative.getVersionName()
-    : '2.2.1';
+    : '2.3.0';
   const APP_BUILD = (window.DayflowNative && typeof window.DayflowNative.getVersionCode === 'function')
-    ? Number(window.DayflowNative.getVersionCode()) || 7
-    : 7;
+    ? Number(window.DayflowNative.getVersionCode()) || 8
+    : 8;
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -785,7 +785,7 @@
   /* ── Router ── */
   function render() {
     const prevY = window.scrollY;
-    const navTab = activeTab === 'insights' ? 'home' : activeTab;
+    const navTab = activeTab;
     document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === navTab ? 'true' : 'false'));
     const vt = document.getElementById('topViewTag'); if (vt) vt.textContent = TAB_TITLES[activeTab] || 'Home';
     const xp = document.getElementById('topXpPill'); if (xp) xp.textContent = `${state.xp || 0} XP`;
@@ -817,9 +817,9 @@
   }
 
   function renderHome(c) {
-    const scheduled = state.habits.filter(isDueToday);
-    const doneH = scheduled.filter((h) => h.log && h.log[TODAY]).length;
-    const totalH = scheduled.length;
+    const dueHabits = state.habits.filter(isDueToday);
+    const doneH = dueHabits.filter((h) => h.log && h.log[TODAY]).length;
+    const totalH = dueHabits.length;
     const pct = totalH ? Math.round((doneH / totalH) * 100) : 0;
     const next = findNextUp();
     const moodToday = state.moods[TODAY] || { score: 0, note: '' };
@@ -842,30 +842,38 @@
         </div>
       </section>
 
-      ${reviewNeeded ? `
-        <section class="bento-card card-pad">
-          <div class="section-head">
-            <div><p class="eyebrow">${isMonthEnd ? 'Monthly Review' : 'Weekly Review'}</p><h3>Take 3 minutes to reflect</h3></div>
-            <button type="button" id="openReviewBtn" class="btn-primary">Start review</button>
-          </div>
-        </section>` : ''}
-
       <section class="bento-card card-pad">
         <div class="home-ring-row">
           <div class="stack-sm">
             <p class="eyebrow">Today's progress</p>
-            <h2 style="margin:0;">${totalH ? `${doneH} of ${totalH} habits` : 'No habits yet'}</h2>
+            <h2 style="margin:0;">${totalH ? `${doneH} of ${totalH} due` : 'No habits due'}</h2>
             <p class="muted">${fmtDateLong(TODAY)}</p>
-            <div class="btn-group">
-              <button type="button" id="seeInsightsBtn" class="btn-soft">See insights</button>
-              ${!state.habits.length ? `<button type="button" id="addFirstHBtn" class="btn-primary">Add your first habit</button>` : ''}
-            </div>
           </div>
           <div class="ring-box">
             ${ringSvg(pct, 92, 'var(--accent)', 8)}
             <div class="ring-center tabular"><span>${pct}%</span><span class="ring-sub">done</span></div>
           </div>
         </div>
+      </section>
+
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Due today</h3></div>
+        ${dueHabits.length ? `<div class="habit-grid">${dueHabits.map((h) => {
+          const done = Boolean(h.log && h.log[TODAY]);
+          const color = CAT_VARS[h.category] || CAT_VARS.Health;
+          return `<div class="habit-row ${done ? 'done' : ''}" data-hrow="${h.id}" style="--h-color:${color};">
+            <button type="button" class="habit-toggle-btn" data-htog="${h.id}" aria-label="Mark ${esc(h.name)} ${done ? 'incomplete' : 'done'}">${done ? '✓' : ''}</button>
+            <button type="button" class="habit-main" data-hstat="${h.id}">
+              <p class="habit-name">${esc(h.name)}</p>
+              <p class="habit-sub">${esc(h.sub || h.category)}</p>
+            </button>
+            <span class="cat-pill"><span class="cat-dot" style="background:${color};"></span>${esc(h.category)}</span>
+          </div>`;
+        }).join('')}</div>` : `
+          <div class="empty-state">
+            <p class="body-text">No habits due today.</p>
+            <button type="button" id="addFirstHBtn" class="btn-primary">Add a habit</button>
+          </div>`}
       </section>
 
       <section class="bento-card card-pad">
@@ -881,6 +889,14 @@
           <button type="button" id="saveMoodNoteBtn" class="btn-soft">Save</button>
         </div>
       </section>
+
+      ${reviewNeeded ? `
+        <section class="bento-card card-pad">
+          <div class="section-head">
+            <div><p class="eyebrow">${isMonthEnd ? 'Monthly Review' : 'Weekly Review'}</p><h3>Take 3 minutes to reflect</h3></div>
+            <button type="button" id="openReviewBtn" class="btn-primary">Start review</button>
+          </div>
+        </section>` : ''}
 
       <button type="button" class="ticket-card" id="openWorkshopCard">
         <div>
@@ -899,11 +915,11 @@
       else { const b = state.blocks.find((x) => x.id === next.id); if (b) { b.done = true; saveState(); render(); showToast('Block done'); } }
     };
     const gt = c.querySelector('#goTodayEmptyBtn'); if (gt) gt.onclick = () => { activeTab = 'today'; render(); };
-    const rv = c.querySelector('#openReviewBtn'); if (rv) rv.onclick = () => openReviewModal(isMonthEnd ? 'monthly' : 'weekly');
-    c.querySelector('#seeInsightsBtn').onclick = () => { activeTab = 'insights'; render(); };
     const af = c.querySelector('#addFirstHBtn'); if (af) af.onclick = openHabitModal;
+    const rv = c.querySelector('#openReviewBtn'); if (rv) rv.onclick = () => openReviewModal(isMonthEnd ? 'monthly' : 'weekly');
     c.querySelector('#openWorkshopCard').onclick = () => { planView = 'workshop'; activeTab = 'plan'; render(); };
-
+    c.querySelectorAll('[data-htog]').forEach((b) => { b.onclick = () => toggleHabit(b.dataset.htog, TODAY, true); });
+    c.querySelectorAll('[data-hstat]').forEach((b) => { b.onclick = () => openHabitDetailModal(b.dataset.hstat); });
     c.querySelectorAll('[data-mood]').forEach((b) => {
       b.onclick = () => {
         const note = c.querySelector('#moodNoteInp')?.value.trim() || '';
@@ -919,7 +935,7 @@
     };
   }
 
-  /* ── 2. INSIGHTS (All Detailed Analytics) ── */
+  /* ── 2. INSIGHTS (KPIs, Weekly Curve, Collapsible Details) ── */
   function moodHabitCorrelation() {
     const entries = Object.entries(state.moods).filter(([, m]) => m && m.score);
     if (entries.length < 2) return '';
@@ -934,9 +950,9 @@
     return `<p class="muted" style="margin-top:8px;">Best mood days: <strong>${esc(topIn(best))}</strong> · Lowest mood days: <strong>${esc(topIn(worst))}</strong></p>`;
   }
 
+  const insightsOpen = {};
   function renderInsights(c) {
     const totalH = state.habits.length || 1;
-    const doneH = state.habits.filter((h) => h.log && h.log[TODAY]).length;
     const dueList = state.habits.filter(isDueToday);
     const dailyDone = dueList.filter((h) => h.log && h.log[TODAY]).length;
     const dailyPct = dueList.length ? Math.round((dailyDone / dueList.length) * 100) : 0;
@@ -948,89 +964,78 @@
     const last30 = Array.from({ length: 30 }, (_, i) => addDays(TODAY, i - 29));
     const cons30 = state.habits.length ? Math.round((last30.reduce((a, d) => a + state.habits.filter((h) => h.log && h.log[d]).length, 0) / (30 * totalH)) * 100) : 0;
     const streak = overallStreak();
-    const milestones = [7, 14, 30, 60, 100];
-    const nextMs = milestones.find((m) => m > streak) || 100;
     const chart = weeklyCurveSvg(wVals, wLabels, wCounts);
-    const weeksCols = window.innerWidth >= 700 ? 24 : 14;
-    const hmDays = weeksCols * 7;
+
+    const colSection = (key, title, bodyHtml) => {
+      const open = Boolean(insightsOpen[key]);
+      return `<section class="bento-card col-card">
+        <div class="col-head">
+          <h3>${esc(title)}</h3>
+          <button type="button" class="col-toggle" data-col="${key}" aria-expanded="${open}">${open ? 'Hide' : 'Show'}</button>
+        </div>
+        <div class="col-body ${open ? '' : 'hidden'}" data-col-body="${key}">${bodyHtml}</div>
+      </section>`;
+    };
+
+    const hm90 = `<div class="heatmap-scroll"><div class="heatmap-matrix">${Array.from({ length: 90 }, (_, i) => {
+      const d = addDays(TODAY, i - 89);
+      const cnt = state.habits.filter((h) => h.log && h.log[d]).length;
+      const r = state.habits.length ? cnt / state.habits.length : 0;
+      const lv = r === 0 ? 0 : r < 0.34 ? 1 : r < 0.67 ? 2 : r < 1 ? 3 : 4;
+      return `<span class="hm-sq lvl-${lv}" title="${d}: ${cnt}/${state.habits.length}"></span>`;
+    }).join('')}</div></div>`;
+
+    const energyHtml = `<div class="energy-bars">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((lbl, i) => `
+      <button type="button" class="energy-col" data-eidx="${i}" aria-label="Energy on ${lbl}: ${state.energy[i]} of 5">
+        <span class="e-track"><span class="e-fill" style="height:${(state.energy[i] / 5) * 100}%;"></span></span>
+        <span class="e-label">${lbl} · ${state.energy[i]}</span>
+      </button>`).join('')}</div>`;
+
+    const reviewsHtml = `
+      <div class="section-head"><span class="muted">Saved reflections</span><button type="button" id="newRevBtn" class="btn-soft">Write review</button></div>
+      ${state.reviews.length ? state.reviews.slice().reverse().map((r) => `
+        <div class="goal-card">
+          <strong>${esc(r.type === 'monthly' ? 'Monthly' : 'Weekly')} · ${fmtDateNice(r.date)}</strong>
+          ${r.wins ? `<p class="body-text"><strong>Wins:</strong> ${esc(r.wins)}</p>` : ''}
+          ${r.drained ? `<p class="muted"><strong>Drained:</strong> ${esc(r.drained)}</p>` : ''}
+          ${r.restored ? `<p class="muted"><strong>Restored:</strong> ${esc(r.restored)}</p>` : ''}
+          ${r.priorities ? `<p class="body-text"><strong>Top 3:</strong> ${esc(r.priorities)}</p>` : ''}
+        </div>`).join('') : `<p class="muted">No reviews saved yet.</p>`}`;
 
     c.innerHTML = `
-      <div class="section-head">
-        <div><p class="eyebrow">Analytics</p><h1>Insights</h1></div>
-        <button type="button" id="backHomeBtn" class="btn-soft">← Home</button>
-      </div>
-
       <div class="kpi-grid">
-        <div class="kpi-tile"><span class="eyebrow">Daily</span><span class="kpi-val tabular">${dailyPct}%</span><span class="muted">${dailyDone}/${dueList.length} due today</span></div>
-        <div class="kpi-tile"><span class="eyebrow">7-Day Avg</span><span class="kpi-val tabular">${weeklyAvg}%</span><span class="muted">Weekly rate</span></div>
-        <div class="kpi-tile"><span class="eyebrow">30-Day</span><span class="kpi-val tabular">${cons30}%</span><span class="muted">Consistency</span></div>
-        <div class="kpi-tile"><span class="eyebrow">Streak</span><span class="kpi-val tabular">${streak}d</span><span class="muted">Goal: ${nextMs}d</span></div>
+        <div class="kpi-tile"><span class="eyebrow">Daily</span><span class="kpi-val tabular">${dailyPct}%</span></div>
+        <div class="kpi-tile"><span class="eyebrow">7-day</span><span class="kpi-val tabular">${weeklyAvg}%</span></div>
+        <div class="kpi-tile"><span class="eyebrow">30-day</span><span class="kpi-val tabular">${cons30}%</span></div>
+        <div class="kpi-tile"><span class="eyebrow">Streak</span><span class="kpi-val tabular">${streak}d</span></div>
       </div>
 
       <section class="bento-card card-pad">
-        <div class="section-head"><h3>Weekly Completion Curve</h3><span class="scrub-readout tabular" id="scrubReadout">${wLabels[6]} · ${wVals[6]}% (${wCounts[6]}/${state.habits.length})</span></div>
+        <div class="section-head"><h3>Weekly completion curve</h3><span class="scrub-readout tabular" id="scrubReadout">${wLabels[6]} · ${wVals[6]}% (${wCounts[6]}/${state.habits.length})</span></div>
         ${chart.svg}
       </section>
 
-      <div class="bento-2">
-        <section class="bento-card card-pad"><h3>Habit Categories</h3>${donutCategorySvg()}</section>
-        <section class="bento-card card-pad"><h3>5 Core Pillars</h3>${radarBalanceSvg()}</section>
-      </div>
-
-      <section class="bento-card card-pad">
-        <div class="section-head"><h3>30-Day Mood Trend</h3><span class="muted">1 (Low) – 5 (Calm)</span></div>
-        ${moodTrendSvg()}
-        ${moodHabitCorrelation()}
-      </section>
-
-      <section class="bento-card card-pad">
-        <div class="section-head"><h3>14-Day Sleep Consistency</h3><button type="button" id="logSleepBtn" class="btn-soft">Log sleep</button></div>
-        ${sleepConsistencySvg()}
-      </section>
-
-      <section class="bento-card card-pad">
-        <div class="section-head"><h3>Energy (Tap a day to edit 1–5)</h3><span class="muted">Mon – Sun</span></div>
-        <div class="energy-bars">
-          ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((lbl, i) => `
-            <button type="button" class="energy-col" data-eidx="${i}" aria-label="Energy on ${lbl}: ${state.energy[i]} of 5">
-              <span class="e-track"><span class="e-fill" style="height:${(state.energy[i] / 5) * 100}%;"></span></span>
-              <span class="e-label">${lbl} · ${state.energy[i]}</span>
-            </button>`).join('')}
-        </div>
-      </section>
-
-      <section class="bento-card card-pad">
-        <div class="section-head"><h3>Streak Milestone</h3><span class="muted tabular">${streak} / ${nextMs} days</span></div>
-        <div class="goal-track"><div class="goal-fill" style="width:${Math.min(100, Math.round((streak / nextMs) * 100))}%;"></div></div>
-      </section>
-
-      <section class="bento-card card-pad">
-        <h3>Consistency Heatmap (${weeksCols} weeks)</h3>
-        <div class="heatmap-scroll"><div class="heatmap-matrix">${Array.from({ length: hmDays }, (_, i) => {
-          const d = addDays(TODAY, i - (hmDays - 1));
-          const cnt = state.habits.filter((h) => h.log && h.log[d]).length;
-          const r = state.habits.length ? cnt / state.habits.length : 0;
-          const lv = r === 0 ? 0 : r < 0.34 ? 1 : r < 0.67 ? 2 : r < 1 ? 3 : 4;
-          return `<span class="hm-sq lvl-${lv}" title="${d}: ${cnt}/${state.habits.length}"></span>`;
-        }).join('')}</div></div>
-      </section>
-
-      <section class="bento-card card-pad">
-        <div class="section-head"><h3>Weekly &amp; Monthly Reviews</h3><button type="button" id="newRevBtn" class="btn-soft">Write review</button></div>
-        ${state.reviews.length ? state.reviews.slice().reverse().map((r) => `
-          <div class="goal-card">
-            <div class="goal-top"><strong>${esc(r.type === 'monthly' ? 'Monthly' : 'Weekly')} · ${fmtDateNice(r.date)}</strong></div>
-            ${r.wins ? `<p class="body-text"><strong>Wins:</strong> ${esc(r.wins)}</p>` : ''}
-            ${r.drained ? `<p class="muted"><strong>Drained:</strong> ${esc(r.drained)}</p>` : ''}
-            ${r.restored ? `<p class="muted"><strong>Restored:</strong> ${esc(r.restored)}</p>` : ''}
-            ${r.priorities ? `<p class="body-text"><strong>Top 3:</strong> ${esc(r.priorities)}</p>` : ''}
-          </div>`).join('') : `<p class="muted">No reviews saved yet. Prompt appears every Sunday and month-end.</p>`}
-      </section>
+      ${colSection('cats', 'Habit categories', donutCategorySvg())}
+      ${colSection('areas', 'Five life areas', radarBalanceSvg())}
+      ${colSection('mood', '30-day mood trend', moodTrendSvg() + moodHabitCorrelation())}
+      ${colSection('sleep', '14-day sleep consistency', `<button type="button" id="logSleepBtn" class="btn-soft" style="align-self:flex-start;">Log sleep</button>${sleepConsistencySvg()}`)}
+      ${colSection('energy', 'Energy by weekday', energyHtml)}
+      ${colSection('heat', '90-day heatmap', hm90)}
+      ${colSection('reviews', 'Reviews', reviewsHtml)}
     `;
 
-    c.querySelector('#backHomeBtn').onclick = () => { activeTab = 'home'; render(); };
-    c.querySelector('#logSleepBtn').onclick = openSleepModal;
-    c.querySelector('#newRevBtn').onclick = () => openReviewModal('weekly');
+    c.querySelectorAll('[data-col]').forEach((btn) => {
+      btn.onclick = () => {
+        const k = btn.dataset.col;
+        insightsOpen[k] = !insightsOpen[k];
+        const body = c.querySelector(`[data-col-body="${k}"]`);
+        if (body) body.classList.toggle('hidden', !insightsOpen[k]);
+        btn.textContent = insightsOpen[k] ? 'Hide' : 'Show';
+        btn.setAttribute('aria-expanded', String(insightsOpen[k]));
+      };
+    });
+    const ls = c.querySelector('#logSleepBtn'); if (ls) ls.onclick = openSleepModal;
+    const nr = c.querySelector('#newRevBtn'); if (nr) nr.onclick = () => openReviewModal('weekly');
     c.querySelectorAll('[data-eidx]').forEach((b) => { b.onclick = () => openEnergyModal(Number(b.dataset.eidx)); });
 
     const svg = c.querySelector('#trendSvg'), readout = c.querySelector('#scrubReadout'), guide = c.querySelector('#scrubGuide'), dot = c.querySelector('#scrubDot');
@@ -1052,16 +1057,17 @@
     }
   }
 
-  /* ── 3. HABITS & GOALS ── */
+  /* ── 3. HABITS (Editing, History & Goals — NO daily checkboxes!) ── */
   function renderHabits(c) {
-    const vis = state.habitCat === 'All' ? state.habits : state.habits.filter((h) => h.category === state.habitCat);
+    const activeHabits = state.habits.filter((h) => !h.archived);
+    const vis = state.habitCat === 'All' ? activeHabits : activeHabits.filter((h) => h.category === state.habitCat);
     const activeGoals = state.goals.filter((g) => !g.archived);
     const archivedGoals = state.goals.filter((g) => g.archived);
 
     c.innerHTML = `
       <section class="bento-card card-pad">
         <div class="section-head">
-          <div><p class="eyebrow">Daily Rituals</p><h2>Habits</h2></div>
+          <h2>Habits</h2>
           <div class="btn-group">
             <button type="button" id="ideasBtn" class="btn-soft">Library</button>
             <button type="button" id="addHabitBtn" class="btn-primary">+ Habit</button>
@@ -1071,29 +1077,27 @@
           ${['All', 'Health', 'Mind', 'Growth'].map((cat) => `<button type="button" class="seg-btn ${state.habitCat === cat ? 'active' : ''}" data-hcat="${cat}">${cat}</button>`).join('')}
         </div>
         ${vis.length ? `<div class="habit-grid">${vis.map((h) => {
-          const done = Boolean(h.log && h.log[TODAY]);
-          const rest = Boolean(h.restDays && h.restDays[TODAY]);
           const st = computeHabitStreak(h);
           const color = CAT_VARS[h.category] || CAT_VARS.Health;
           const sched = h.scheduleType === 'weekly' ? `${h.weeklyTarget}/wk` : 'Daily';
-          return `<div class="habit-row ${done ? 'done' : ''} ${rest ? 'rest' : ''}" data-hrow="${h.id}" style="--h-color:${color};">
-            <button type="button" class="habit-toggle-btn" data-htog="${h.id}" aria-label="Mark ${esc(h.name)} ${done ? 'incomplete' : 'done'}">${done ? '✓' : ''}</button>
-            <button type="button" class="habit-main" data-hstat="${h.id}">
+          return `<button type="button" class="habit-row" data-hstat="${h.id}" style="--h-color:${color};width:100%;text-align:left;cursor:pointer;">
+            <span class="cat-dot" style="background:${color};margin-left:8px;"></span>
+            <div class="habit-main" style="pointer-events:none;">
               <p class="habit-name">${esc(h.name)}</p>
-              <p class="habit-sub">${rest ? 'Rest day today' : `${esc(h.sub || h.category)} · ${sched} · ${st}d streak`}</p>
-            </button>
-            <span class="cat-pill"><span class="cat-dot" style="background:${color};"></span>${esc(h.category)}</span>
-          </div>`;
+              <p class="habit-sub">${sched} · ${st}d streak</p>
+            </div>
+            <span class="cat-pill">${esc(h.category)}</span>
+          </button>`;
         }).join('')}</div>` : `
           <div class="empty-state">
             <p class="body-text">No habits yet. Start small and build momentum.</p>
-            <button type="button" id="emptyHabitBtn" class="btn-primary">Start with a 5-minute stress reset</button>
+            <button type="button" id="emptyHabitBtn" class="btn-primary">Add your first habit</button>
           </div>`}
       </section>
 
       <section class="bento-card card-pad">
         <div class="section-head">
-          <div><p class="eyebrow">2027 Targets</p><h2>Goals</h2></div>
+          <h2>Goals</h2>
           <button type="button" id="addGoalBtn" class="btn-primary">+ Goal</button>
         </div>
         ${activeGoals.length ? activeGoals.map((g) => {
@@ -1119,7 +1123,7 @@
           </div>`;
         }).join('') : `
           <div class="empty-state">
-            <p class="body-text">No active goals yet. Link habits to track progress automatically.</p>
+            <p class="body-text">No active goals yet.</p>
             <button type="button" id="emptyGoalBtn" class="btn-primary">Add your first goal</button>
           </div>`}
         ${archivedGoals.length ? `<details class="adv-box"><summary>Archived goals (${archivedGoals.length})</summary><div class="adv-body">${archivedGoals.map((g) => `<div class="dl-row"><span>${esc(g.title)}</span><button type="button" class="btn-soft" data-gunarch="${g.id}">Restore</button></div>`).join('')}</div></details>` : ''}
@@ -1128,14 +1132,10 @@
 
     c.querySelector('#ideasBtn').onclick = openLibraryModal;
     c.querySelector('#addHabitBtn').onclick = openHabitModal;
-    const eh = c.querySelector('#emptyHabitBtn'); if (eh) eh.onclick = () => {
-      state.habits.push({ id: `h_${uid()}`, ...HABIT_LIBRARY[0], log: {}, restDays: {}, freezesUsed: [] });
-      saveState(); render(); showToast('Habit added');
-    };
+    const eh = c.querySelector('#emptyHabitBtn'); if (eh) eh.onclick = openHabitModal;
     c.querySelector('#addGoalBtn').onclick = () => openGoalModal(null);
     const eg = c.querySelector('#emptyGoalBtn'); if (eg) eg.onclick = () => openGoalModal(null);
     c.querySelectorAll('[data-hcat]').forEach((b) => { b.onclick = () => { state.habitCat = b.dataset.hcat; saveState(); render(); }; });
-    c.querySelectorAll('[data-htog]').forEach((b) => { b.onclick = () => toggleHabit(b.dataset.htog, TODAY, true); });
     c.querySelectorAll('[data-hstat]').forEach((b) => { b.onclick = () => openHabitDetailModal(b.dataset.hstat); });
     c.querySelectorAll('[data-ginc]').forEach((b) => {
       b.onclick = () => { const g = state.goals.find((x) => x.id === b.dataset.ginc); if (g) { g.current = Math.min(g.target, g.current + 1); saveState(); render(); } };
@@ -1149,6 +1149,7 @@
     });
   }
 
+  /* ── Helper: Visual Day Timeline (used in Plan -> Week) ── */
   function fmtClockShort(hrFloat) {
     const h = Math.floor(hrFloat), m = Math.round((hrFloat - h) * 60);
     return `${h}:${String(m).padStart(2, '0')}`;
@@ -1164,7 +1165,6 @@
     const bedMin = timeToMinutes(sl.bedtime);
     const wakeHr = wakeMin !== null ? wakeMin / 60 : 8;
     const bedHr = bedMin !== null ? bedMin / 60 : 23.25;
-
     const items = [
       { id: '_wake', kind: 'anchor', style: 'morning', icon: '⏰', title: 'Rise and Shine', start: wakeHr, duration: 0.5, recurring: true, done: Boolean(sl.wakeTime) },
       ...blocks.map((b) => ({
@@ -1177,197 +1177,158 @@
 
     const now = new Date();
     const nowHr = dateKey === TODAY ? now.getHours() + now.getMinutes() / 60 : -1;
-
     let out = '<div class="tl-wrap">';
     for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      const next = items[i + 1];
-      const isNight = it.style === 'night';
-      out += `
-        <div class="tl-item">
-          <div class="tl-time">${fmtClockShort(it.start)}</div>
-          <div class="tl-rail-col"><div class="tl-node ${it.style} ${it.done ? 'done' : ''}" aria-hidden="true">${it.icon}</div></div>
-          <div class="tl-content" ${it.kind === 'anchor' ? 'data-tl-sleep="1" style="cursor:pointer;"' : ''}>
-            <div class="tl-meta"><span>${fmtRange(it.start, it.duration)}</span>${it.recurring ? '<span title="Repeats">↻</span>' : ''}${it.protected ? '<span>· Protected</span>' : ''}</div>
-            <div class="tl-title ${it.done ? 'done' : ''}">${esc(it.title)}</div>
-          </div>
-          <div class="tl-actions">
-            ${it.kind === 'block' ? `<button type="button" class="icon-btn danger" data-bdel="${it.id}" aria-label="Delete block">×</button>` : ''}
-            <button type="button" class="tl-ring-btn" ${it.kind === 'block' ? `data-btog="${it.id}"` : 'data-tl-sleep="1"'} aria-label="Toggle ${esc(it.title)}">
-              <span class="tl-ring ${isNight ? 'night' : ''} ${it.done ? 'done' : ''}">${it.done ? '✓' : ''}</span>
-            </button>
-          </div>
-        </div>`;
-
+      const it = items[i], next = items[i + 1], isNight = it.style === 'night';
+      out += `<div class="tl-item">
+        <div class="tl-time">${fmtClockShort(it.start)}</div>
+        <div class="tl-rail-col"><div class="tl-node ${it.style} ${it.done ? 'done' : ''}" aria-hidden="true">${it.icon}</div></div>
+        <div class="tl-content" ${it.kind === 'anchor' ? 'data-tl-sleep="1" style="cursor:pointer;"' : ''}>
+          <div class="tl-meta"><span>${fmtRange(it.start, it.duration)}</span>${it.recurring ? '<span title="Repeats">↻</span>' : ''}${it.protected ? '<span>· Protected</span>' : ''}</div>
+          <div class="tl-title ${it.done ? 'done' : ''}">${esc(it.title)}</div>
+        </div>
+        <div class="tl-actions">
+          <button type="button" class="tl-ring-btn" ${it.kind === 'block' ? `data-btog="${it.id}"` : 'data-tl-sleep="1"'} aria-label="Toggle ${esc(it.title)}">
+            <span class="tl-ring ${isNight ? 'night' : ''} ${it.done ? 'done' : ''}">${it.done ? '✓' : ''}</span>
+          </button>
+          ${it.kind === 'block' ? `<button type="button" class="icon-btn danger" data-bdel="${it.id}" aria-label="Delete block">×</button>` : ''}
+        </div>
+      </div>`;
       if (next) {
-        const gapStart = it.start + it.duration;
-        const gapHrs = next.start - gapStart;
+        const gapStart = it.start + it.duration, gapHrs = next.start - gapStart;
         if (gapHrs >= 0.4) {
           const hasNow = nowHr >= gapStart && nowHr <= next.start;
           const timeLbl = hasNow ? fmtClockShort(nowHr) : fmtClockShort(gapStart);
           const remHrs = hasNow ? (next.start - nowHr) : gapHrs;
           const suggested = Math.max(6, Math.min(23, Math.floor(hasNow ? nowHr + 0.25 : gapStart)));
-          out += `
-            <div class="tl-gap">
-              <div class="tl-time ${hasNow ? 'now' : ''}">${timeLbl}</div>
-              <div class="tl-rail-col"><div class="tl-line ${hasNow ? 'active' : ''}"></div></div>
-              <div class="tl-gap-body">
-                <div class="tl-gap-txt">Free <strong>${fmtDurShort(remHrs)}</strong>${hasNow ? ', next approaching.' : ''}</div>
-                <button type="button" class="tl-add-pill" data-tl-add="${suggested}">+ Add Task</button>
-              </div>
-            </div>`;
+          out += `<div class="tl-gap">
+            <div class="tl-time ${hasNow ? 'now' : ''}">${timeLbl}</div>
+            <div class="tl-rail-col"><div class="tl-line ${hasNow ? 'active' : ''}"></div></div>
+            <div class="tl-gap-body">
+              <div class="tl-gap-txt">Free <strong>${fmtDurShort(remHrs)}</strong>${hasNow ? ', next approaching.' : ''}</div>
+              <button type="button" class="tl-add-pill" data-tl-add="${suggested}">+ Add block</button>
+            </div>
+          </div>`;
         }
       }
     }
-    out += '</div>';
-    return out;
+    return out + '</div>';
   }
 
-  /* ── 4. TODAY (Focus Timer, Tasks, Learning Log, Sleep, Time Blocks) ── */
+  /* ── 4. TODAY (Grouped: "Do now" & "Log"; NO Time blocks here) ── */
   function renderToday(c) {
     const week = Array.from({ length: 7 }, (_, i) => addDays(getMonday(selectedDate), i));
     const names = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
     const allTasks = state.tasks.filter((t) => t.date === selectedDate || t.dueDate === selectedDate);
     const uniqueTasks = Array.from(new Map(allTasks.map((t) => [t.id, t])).values());
-    const blocks = blocksForDate(selectedDate);
     const slotNow = currentSlot();
     const sleepToday = state.sleep[selectedDate] || { bedtime: '', wakeTime: '' };
     const t = state.timer;
     const remSec = getTimerRemainingSec();
 
     c.innerHTML = `
+      <p class="group-label">Do now</p>
       <section class="bento-card card-pad">
-        <div class="section-head"><h2>Today</h2><span class="muted">${fmtDateLong(selectedDate)}</span></div>
-        <div class="week-strip">${week.map((d, i) => `<button type="button" class="week-day-pill ${d === selectedDate ? 'selected' : ''}" data-dpick="${d}"><span class="wd-name">${names[i]}</span><span class="wd-num tabular">${fromKey(d).getDate()}</span><span class="tl-mini-dots" aria-hidden="true"><span class="tl-mini-dot" style="background:${d === selectedDate ? 'rgba(255,255,255,0.9)' : 'var(--accent)'};"></span><span class="tl-mini-dot" style="background:${d === selectedDate ? 'rgba(255,255,255,0.65)' : 'var(--accent-2)'};"></span></span></button>`).join('')}</div>
+        <div class="week-strip">${week.map((d, i) => `<button type="button" class="week-day-pill ${d === selectedDate ? 'selected' : ''}" data-dpick="${d}"><span class="wd-name">${names[i]}</span><span class="wd-num tabular">${fromKey(d).getDate()}</span></button>`).join('')}</div>
       </section>
 
-      <div class="plan-grid">
-        <div class="stack">
-          <section class="bento-card card-pad">
-            <div class="pomo-row">
-              <div class="pomo-ring-wrap">
-                <svg class="pomo-ring-svg" width="164" height="164" viewBox="0 0 164 164" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="pomoGrad" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stop-color="var(--accent)"/>
-                      <stop offset="100%" stop-color="var(--accent-2)"/>
-                    </linearGradient>
-                  </defs>
-                  <circle cx="82" cy="82" r="72" fill="none" stroke="var(--surface-soft)" stroke-width="10"/>
-                  <circle id="pomoArc" class="pomo-arc svg-glow" cx="82" cy="82" r="72" fill="none" stroke="${t.mode === 'focus' ? 'url(#pomoGrad)' : 'var(--cat-growth)'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 72).toFixed(2)}" stroke-dashoffset="${((2 * Math.PI * 72) * (1 - (t.durationSec ? remSec / t.durationSec : 1))).toFixed(2)}"/>
-                </svg>
-                <div class="pomo-ring-center">
-                  <span class="pomo-status"><span class="pomo-live-dot ${t.running ? 'active' : ''}"></span>${t.mode === 'focus' ? 'Focus' : 'Break'}</span>
-                  <div id="pomoVal" class="pomo-num tabular">${fmtTimer(remSec)}</div>
-                  <span class="pomo-sub">${t.mode === 'focus' ? `${t.focusMinutes || 25} min` : `${t.breakMinutes || 5} min`}</span>
-                </div>
-              </div>
-              <div class="btn-group" style="justify-content:center;">
-                <button type="button" id="pomoToggle" class="btn-primary">${t.running ? 'Pause' : 'Start'}</button>
-                <button type="button" id="pomoEditBtn" class="btn-soft">Edit</button>
-                <button type="button" id="pomoMode" class="btn-soft">${t.mode === 'focus' ? 'Break' : 'Focus'}</button>
-                <button type="button" id="pomoReset" class="btn-soft">Reset</button>
-              </div>
+      <section class="bento-card card-pad">
+        <div class="pomo-row">
+          <div class="pomo-ring-wrap">
+            <svg class="pomo-ring-svg" width="164" height="164" viewBox="0 0 164 164" aria-hidden="true">
+              <defs><linearGradient id="pomoGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="var(--accent)"/><stop offset="100%" stop-color="var(--accent-2)"/></linearGradient></defs>
+              <circle cx="82" cy="82" r="72" fill="none" stroke="var(--surface-soft)" stroke-width="10"/>
+              <circle id="pomoArc" class="pomo-arc svg-glow" cx="82" cy="82" r="72" fill="none" stroke="${t.mode === 'focus' ? 'url(#pomoGrad)' : 'var(--cat-growth)'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 72).toFixed(2)}" stroke-dashoffset="${((2 * Math.PI * 72) * (1 - (t.durationSec ? remSec / t.durationSec : 1))).toFixed(2)}"/>
+            </svg>
+            <div class="pomo-ring-center">
+              <span class="pomo-status"><span class="pomo-live-dot ${t.running ? 'active' : ''}"></span>${t.mode === 'focus' ? 'Focus' : 'Break'}</span>
+              <div id="pomoVal" class="pomo-num tabular">${fmtTimer(remSec)}</div>
+              <span class="pomo-sub">${t.mode === 'focus' ? `${t.focusMinutes || 25} min` : `${t.breakMinutes || 5} min`}</span>
             </div>
-            <div class="seg-bar" role="group" aria-label="Focus duration presets">
-              ${[15, 25, 45, 60].map((m) => `<button type="button" class="seg-btn ${t.mode === 'focus' && Number(t.focusMinutes || 25) === m ? 'active' : ''}" data-pmin="${m}">${m}m</button>`).join('')}
-            </div>
-          </section>
-
-          <section class="bento-card card-pad">
-            <div class="section-head"><h3>Tasks</h3><span class="muted tabular">${uniqueTasks.filter((x) => x.done).length}/${uniqueTasks.length}</span></div>
-            <form id="taskForm" class="task-form">
-              <input id="taskInp" class="input-base" type="text" required placeholder="What matters today?"/>
-              <select id="taskSlot" class="input-base" aria-label="Time of day">
-                <option value="morning">Morning</option>
-                <option value="afternoon" ${slotNow === 'afternoon' ? 'selected' : ''}>Afternoon</option>
-                <option value="evening" ${slotNow === 'evening' ? 'selected' : ''}>Evening</option>
-              </select>
-              <button type="submit" class="btn-primary">Add</button>
-            </form>
-            ${uniqueTasks.length ? ['morning', 'afternoon', 'evening'].map((slot) => {
-              const items = uniqueTasks.filter((x) => (x.slot || 'morning') === slot);
-              if (!items.length) return '';
-              return `<div class="stack-sm"><span class="eyebrow">${slot}</span>${items.map((x) => `
-                <div class="task-row">
-                  <button type="button" class="check-circle ${x.done ? 'done' : ''}" data-ttog="${x.id}" aria-label="Toggle task">${x.done ? '✓' : ''}</button>
-                  <span class="task-text ${x.done ? 'done' : ''}">${esc(x.text)}${x.phaseId ? ' <span class="cat-pill">Workshop</span>' : ''}</span>
-                  <button type="button" class="icon-btn danger" data-tdel="${x.id}" aria-label="Delete task">×</button>
-                </div>`).join('')}</div>`;
-            }).join('') : `<div class="empty-state"><p class="body-text">No tasks for this day yet.</p><button type="button" id="focusTaskSeed" class="btn-primary">Add a focus task</button></div>`}
-          </section>
-
-          <section class="bento-card card-pad">
-            <div class="section-head"><h3>Learning Log</h3><button type="button" id="logLearnBtn" class="btn-primary">Log a session</button></div>
-            ${state.learningLog.length ? state.learningLog.slice().reverse().slice(0, 6).map((l) => `
-              <div class="goal-card">
-                <div class="dl-row"><strong>${esc(l.minutes)} min</strong><span class="muted">${fmtDateNice(l.date)}</span></div>
-                <p class="body-text">${esc(l.takeaway)}</p>
-              </div>`).join('') : `<p class="muted">Track reading, courses, or skill practice sessions here.</p>`}
-          </section>
-
-          <section class="bento-card card-pad">
-            <div class="section-head"><h3>Sleep Log</h3><span class="muted">Optional</span></div>
-            <div class="form-row-2">
-              <div><label class="field-label" for="bedInp">Bedtime</label><input id="bedInp" type="time" class="input-base" value="${esc(sleepToday.bedtime || '')}"/></div>
-              <div><label class="field-label" for="wakeInp">Wake time</label><input id="wakeInp" type="time" class="input-base" value="${esc(sleepToday.wakeTime || '')}"/></div>
-            </div>
-            <button type="button" id="saveSleepBtn" class="btn-soft">Save sleep times</button>
-          </section>
-
-          <section class="bento-card card-pad">
-            <div class="section-head"><h3>Journal</h3><span id="noteHint" class="muted">Auto-saved</span></div>
-            <textarea id="noteArea" rows="3" class="input-base" placeholder="Write freely...">${esc(state.notes[selectedDate] || '')}</textarea>
-          </section>
-        </div>
-
-        <section class="bento-card card-pad">
-          <div class="section-head">
-            <div><p class="eyebrow">Visual Schedule</p><h3>Timeline</h3></div>
-            <button type="button" id="addBlkBtn" class="btn-primary">+ Block</button>
           </div>
-          ${renderTimelineHtml(blocks, selectedDate)}
-        </section>
-      </div>
+          <div class="btn-group" style="justify-content:center;">
+            <button type="button" id="pomoToggle" class="btn-primary">${t.running ? 'Pause' : 'Start'}</button>
+            <button type="button" id="pomoEditBtn" class="btn-soft">Set time</button>
+            <button type="button" id="pomoMode" class="btn-soft">${t.mode === 'focus' ? 'Break' : 'Focus'}</button>
+            <button type="button" id="pomoReset" class="btn-soft">Reset</button>
+          </div>
+        </div>
+        <div class="seg-bar" role="group" aria-label="Focus duration presets">
+          ${[15, 25, 45, 60].map((m) => `<button type="button" class="seg-btn ${t.mode === 'focus' && Number(t.focusMinutes || 25) === m ? 'active' : ''}" data-pmin="${m}">${m}m</button>`).join('')}
+        </div>
+      </section>
+
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Tasks</h3><span class="muted tabular">${uniqueTasks.filter((x) => x.done).length}/${uniqueTasks.length}</span></div>
+        <form id="taskForm" class="task-form">
+          <input id="taskInp" class="input-base" type="text" required placeholder="What matters today?"/>
+          <select id="taskSlot" class="input-base" aria-label="Time of day">
+            <option value="morning">Morning</option>
+            <option value="afternoon" ${slotNow === 'afternoon' ? 'selected' : ''}>Afternoon</option>
+            <option value="evening" ${slotNow === 'evening' ? 'selected' : ''}>Evening</option>
+          </select>
+          <button type="submit" class="btn-primary">Add</button>
+        </form>
+        ${uniqueTasks.length ? ['morning', 'afternoon', 'evening'].map((slot) => {
+          const items = uniqueTasks.filter((x) => (x.slot || 'morning') === slot);
+          if (!items.length) return '';
+          return `<div class="stack-sm"><span class="eyebrow">${slot}</span>${items.map((x) => `
+            <div class="task-row">
+              <button type="button" class="check-circle ${x.done ? 'done' : ''}" data-ttog="${x.id}" aria-label="Toggle task">${x.done ? '✓' : ''}</button>
+              <span class="task-text ${x.done ? 'done' : ''}">${esc(x.text)}${x.phaseId ? ' <span class="cat-pill">Workshop</span>' : ''}</span>
+              <button type="button" class="icon-btn danger" data-tdel="${x.id}" aria-label="Delete task">×</button>
+            </div>`).join('')}</div>`;
+        }).join('') : `<div class="empty-state"><p class="body-text">No tasks for this day yet.</p><button type="button" id="focusTaskSeed" class="btn-primary">Add a task</button></div>`}
+      </section>
+
+      <p class="group-label">Log</p>
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Learning log</h3><button type="button" id="logLearnBtn" class="btn-primary">Log a session</button></div>
+        ${state.learningLog.length ? state.learningLog.slice().reverse().slice(0, 6).map((l) => `
+          <div class="goal-card">
+            <div class="dl-row"><strong>${esc(l.minutes)} min</strong><span class="muted">${fmtDateNice(l.date)}</span></div>
+            <p class="body-text">${esc(l.takeaway)}</p>
+          </div>`).join('') : `<p class="muted">Track reading, courses, or skill practice sessions here.</p>`}
+      </section>
+
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Sleep</h3><span class="muted">Optional</span></div>
+        <div class="form-row-2">
+          <div><label class="field-label" for="bedInp">Bedtime</label><input id="bedInp" type="time" class="input-base" value="${esc(sleepToday.bedtime || '')}"/></div>
+          <div><label class="field-label" for="wakeInp">Wake time</label><input id="wakeInp" type="time" class="input-base" value="${esc(sleepToday.wakeTime || '')}"/></div>
+        </div>
+        <button type="button" id="saveSleepBtn" class="btn-soft">Save sleep times</button>
+      </section>
+
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Journal</h3><span id="noteHint" class="muted">Auto-saved</span></div>
+        <textarea id="noteArea" rows="3" class="input-base" placeholder="Write freely...">${esc(state.notes[selectedDate] || '')}</textarea>
+      </section>
     `;
 
     c.querySelectorAll('[data-dpick]').forEach((b) => { b.onclick = () => { selectedDate = b.dataset.dpick; render(); }; });
     c.querySelector('#pomoToggle').onclick = () => {
-      if (t.running) {
-        t.remainingSec = getTimerRemainingSec();
-        t.running = false; t.endAt = null;
-      } else {
-        t.endAt = Date.now() + (t.remainingSec || t.durationSec) * 1000;
-        t.running = true; timerFinishedShown = false;
-      }
+      if (t.running) { t.remainingSec = getTimerRemainingSec(); t.running = false; t.endAt = null; }
+      else { t.endAt = Date.now() + (t.remainingSec || t.durationSec) * 1000; t.running = true; timerFinishedShown = false; }
       saveState(); ensureTimerLoop(); render();
     };
     c.querySelector('#pomoEditBtn').onclick = openTimerEditModal;
     c.querySelectorAll('[data-pmin]').forEach((b) => {
       b.onclick = () => {
         const mins = Number(b.dataset.pmin);
-        t.mode = 'focus'; t.focusMinutes = mins;
-        t.durationSec = mins * 60; t.remainingSec = mins * 60;
-        t.running = false; t.endAt = null;
-        saveState(); ensureTimerLoop(); render();
-        showToast(`Focus set to ${mins} min`);
+        t.mode = 'focus'; t.focusMinutes = mins; t.durationSec = mins * 60; t.remainingSec = mins * 60; t.running = false; t.endAt = null;
+        saveState(); ensureTimerLoop(); render(); showToast(`Focus set to ${mins} min`);
       };
     });
     c.querySelector('#pomoMode').onclick = () => {
       t.mode = t.mode === 'focus' ? 'break' : 'focus';
       const mins = t.mode === 'focus' ? (Number(t.focusMinutes) || 25) : (Number(t.breakMinutes) || 5);
-      t.durationSec = mins * 60;
-      t.remainingSec = t.durationSec; t.running = false; t.endAt = null;
+      t.durationSec = mins * 60; t.remainingSec = t.durationSec; t.running = false; t.endAt = null;
       saveState(); ensureTimerLoop(); render();
     };
-    c.querySelector('#pomoReset').onclick = () => {
-      t.remainingSec = t.durationSec; t.running = false; t.endAt = null;
-      saveState(); ensureTimerLoop(); render();
-    };
-
+    c.querySelector('#pomoReset').onclick = () => { t.remainingSec = t.durationSec; t.running = false; t.endAt = null; saveState(); ensureTimerLoop(); render(); };
     c.querySelector('#taskForm').onsubmit = (e) => {
-      e.preventDefault();
-      const text = c.querySelector('#taskInp').value.trim(); if (!text) return;
+      e.preventDefault(); const text = c.querySelector('#taskInp').value.trim(); if (!text) return;
       state.tasks.push({ id: uid(), date: selectedDate, text, slot: c.querySelector('#taskSlot').value, done: false });
       saveState(); render(); showToast('Task added');
     };
@@ -1381,33 +1342,19 @@
         showToast('Task removed', () => { state.tasks.splice(idx, 0, removed); saveState(); render(); });
       };
     });
-
     c.querySelector('#logLearnBtn').onclick = () => openLearningModal(0);
     c.querySelector('#saveSleepBtn').onclick = () => {
       state.sleep[selectedDate] = { bedtime: c.querySelector('#bedInp').value, wakeTime: c.querySelector('#wakeInp').value };
       saveState(); showToast('Sleep times saved');
     };
     c.querySelector('#noteArea').oninput = (e) => { state.notes[selectedDate] = e.target.value; saveState(); c.querySelector('#noteHint').textContent = 'Saved'; };
-    c.querySelector('#addBlkBtn').onclick = () => openBlockModal(9);
-    c.querySelectorAll('[data-tl-add]').forEach((b) => { b.onclick = () => openBlockModal(Number(b.dataset.tlAdd)); });
-    c.querySelectorAll('[data-tl-sleep]').forEach((el) => { el.onclick = openSleepModal; });
-    c.querySelectorAll('[data-btog]').forEach((b) => {
-      b.onclick = () => {
-        const blk = state.blocks.find((x) => x.id === b.dataset.btog);
-        if (blk) { blk.done = !blk.done; saveState(); render(); }
-      };
-    });
-    c.querySelectorAll('[data-bdel]').forEach((b) => {
-      b.onclick = (e) => { e.stopPropagation(); state.blocks = state.blocks.filter((x) => x.id !== b.dataset.bdel); saveState(); render(); showToast('Block removed'); };
-    });
   }
 
-  /* ── 5. PLAN (Week, Month, Workshop, Family, ICS Export) ── */
+  /* ── 5. PLAN (Week + Time blocks, Month, Workshop, Family, ICS Export) ── */
   function exportIcs() {
     const pad = (n) => String(n).padStart(2, '0');
     const dtIcs = (dateKey, hourFloat) => {
-      const d = fromKey(dateKey);
-      const hh = Math.floor(hourFloat), mm = Math.round((hourFloat - hh) * 60);
+      const d = fromKey(dateKey), hh = Math.floor(hourFloat), mm = Math.round((hourFloat - hh) * 60);
       return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(hh)}${pad(mm)}00`;
     };
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dayflow//Personal Planner//EN'];
@@ -1428,16 +1375,12 @@
 
   function renderPlan(c) {
     const week = Array.from({ length: 7 }, (_, i) => addDays(getMonday(selectedDate), i));
-    const dayHabits = state.habits.filter((h) => h.log && h.log[selectedDate]);
-    const dayTasks = state.tasks.filter((t) => t.date === selectedDate || t.dueDate === selectedDate);
     const dayBlocks = blocksForDate(selectedDate);
-    const dayMood = state.moods[selectedDate];
-
     let body = '';
     if (planView === 'week') {
       body = `
         <section class="bento-card card-pad">
-          <div class="section-head"><h3>Week View</h3><button type="button" id="exportIcsBtn" class="btn-soft">Export .ics</button></div>
+          <div class="section-head"><h3>Week</h3><button type="button" id="exportIcsBtn" class="btn-soft">Export .ics</button></div>
           <div class="week-plan-grid">
             ${week.map((d) => {
               const dt = fromKey(d);
@@ -1451,6 +1394,13 @@
               </button>`;
             }).join('')}
           </div>
+        </section>
+        <section class="bento-card card-pad">
+          <div class="section-head">
+            <div><p class="eyebrow">${fmtDateLong(selectedDate)}</p><h3>Time blocks</h3></div>
+            <button type="button" id="addBlkBtn" class="btn-primary">+ Block</button>
+          </div>
+          ${renderTimelineHtml(dayBlocks, selectedDate)}
         </section>`;
     } else if (planView === 'month') {
       const y = calendarMonth.getFullYear(), m = calendarMonth.getMonth(), first = new Date(y, m, 1);
@@ -1479,23 +1429,20 @@
                 <button type="button" class="btn-soft" data-wtask="${ph.id}">+ Task</button>
               </div>
               <p class="muted">Milestones: ${esc((ph.milestones || []).join(' · '))}</p>
-              ${(ph.checklist || []).map((ci) => `
-                <div class="dl-row">
-                  <button type="button" class="btn-soft" style="flex:1;justify-content:flex-start;" data-wchk="${ph.id}:${ci.id}">${ci.done ? '✓ ' : '○ '}${esc(ci.text)}</button>
-                </div>`).join('')}
+              ${(ph.checklist || []).map((ci) => `<button type="button" class="btn-soft" style="width:100%;justify-content:flex-start;" data-wchk="${ph.id}:${ci.id}">${ci.done ? '✓ ' : '○ '}${esc(ci.text)}</button>`).join('')}
             </div>`).join('')}
         </section>`;
     } else {
       body = `
         <section class="bento-card card-pad">
           <div class="section-head">
-            <div><p class="eyebrow">Family Time</p><h3>Family Moments</h3></div>
+            <div><p class="eyebrow">Family</p><h3>Family moments</h3></div>
             <div class="btn-group">
               <button type="button" id="yearEndFamBtn" class="btn-soft">Year-End</button>
-              <button type="button" id="addFamBtn" class="btn-primary">+ Moment</button>
+              <button type="button" id="addFamBtn" class="btn-primary">Log a family moment</button>
             </div>
           </div>
-          <p class="muted">Your weekly protected Family Time block cannot be overwritten in Time Blocks.</p>
+          <p class="muted">Protected Family time blocks cannot be overwritten in Time blocks.</p>
           ${state.familyMoments.length ? state.familyMoments.slice().reverse().map((fm) => `
             <div class="goal-card">
               <div class="dl-row"><strong>${fmtDateNice(fm.date)}</strong>${fm.photoName ? `<span class="cat-pill">${esc(fm.photoName)}</span>` : ''}</div>
@@ -1509,18 +1456,16 @@
         ${[['week','Week'],['month','Month'],['workshop','Workshop'],['family','Family']].map(([id, l]) => `<button type="button" class="seg-btn ${planView === id ? 'active' : ''}" data-pv="${id}">${l}</button>`).join('')}
       </div>
       ${body}
-      <section class="bento-card card-pad">
-        <div class="section-head"><h3>${fmtDateLong(selectedDate)}</h3><button type="button" id="openSelToday" class="btn-primary">Open Today</button></div>
-        <p class="muted">Habits done: ${dayHabits.length}/${state.habits.length} · Tasks: ${dayTasks.length} · Blocks: ${dayBlocks.length}${dayMood ? ` · Mood: ${dayMood.score}/5` : ''}</p>
-        ${dayHabits.length ? `<p class="body-text"><strong>Habits:</strong> ${esc(dayHabits.map((h) => h.name).join(', '))}</p>` : ''}
-        ${state.notes[selectedDate] ? `<p class="muted"><strong>Journal:</strong> ${esc(state.notes[selectedDate])}</p>` : ''}
-      </section>
     `;
 
     c.querySelectorAll('[data-pv]').forEach((b) => { b.onclick = () => { planView = b.dataset.pv; render(); }; });
     c.querySelectorAll('[data-pday]').forEach((b) => { b.onclick = () => { selectedDate = b.dataset.pday; render(); }; });
-    c.querySelector('#openSelToday').onclick = () => { activeTab = 'today'; render(); };
     const ei = c.querySelector('#exportIcsBtn'); if (ei) ei.onclick = exportIcs;
+    const ab = c.querySelector('#addBlkBtn'); if (ab) ab.onclick = () => openBlockModal(9);
+    c.querySelectorAll('[data-tl-add]').forEach((b) => { b.onclick = () => openBlockModal(Number(b.dataset.tlAdd)); });
+    c.querySelectorAll('[data-tl-sleep]').forEach((el) => { el.onclick = openSleepModal; });
+    c.querySelectorAll('[data-btog]').forEach((b) => { b.onclick = () => { const blk = state.blocks.find((x) => x.id === b.dataset.btog); if (blk) { blk.done = !blk.done; saveState(); render(); } }; });
+    c.querySelectorAll('[data-bdel]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); state.blocks = state.blocks.filter((x) => x.id !== b.dataset.bdel); saveState(); render(); showToast('Block removed'); }; });
     const pm = c.querySelector('#prevMo'); if (pm) pm.onclick = () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1); render(); };
     const nm = c.querySelector('#nextMo'); if (nm) nm.onclick = () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1); render(); };
     const ew = c.querySelector('#editWsBtn'); if (ew) ew.onclick = openWorkshopDateModal;
@@ -1538,7 +1483,7 @@
     const ye = c.querySelector('#yearEndFamBtn'); if (ye) ye.onclick = openYearEndFamilyModal;
   }
 
-  /* ── 6. SETTINGS ── */
+  /* ── 6. SETTINGS (Appearance, Reminders, Data, Advanced collapsed) ── */
   function scheduleReminderBridge(label, timeStr) {
     const [hh, mm] = (timeStr || '08:00').split(':').map(Number);
     const dt = new Date();
@@ -1548,10 +1493,7 @@
       window.DayflowNative.scheduleReminder('Dayflow', label, dt.toISOString());
       return true;
     }
-    if ('Notification' in window) {
-      if (Notification.permission === 'default') Notification.requestPermission().catch(() => {});
-      return false; // browsers cannot schedule timed background alerts; only the Android bridge can
-    }
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
     return false;
   }
 
@@ -1562,7 +1504,7 @@
         <div class="section-head"><h2>Appearance</h2></div>
         <div class="theme-grid">
           <button type="button" class="theme-card ${settings.theme === 'paper' ? 'active' : ''}" data-th="paper">
-            <div class="theme-preview" style="background:#f6f4ef;"><i style="background:#0891b2;"></i><i style="background:#6366f1;"></i></div>
+            <div class="theme-preview" style="background:#f6f4ef;"><i style="background:#0e7490;"></i><i style="background:#6366f1;"></i></div>
             <strong>Paper Light</strong>
           </button>
           <button type="button" class="theme-card ${settings.theme === 'obsidian' ? 'active' : ''}" data-th="obsidian">
@@ -1577,65 +1519,48 @@
       </section>
 
       <section class="bento-card card-pad">
-        <div class="section-head">
-          <h3>Notifications &amp; Reminders</h3>
-          <span class="cat-pill" id="notifStatusPill">${window.DayflowNative ? 'Android' : ('Notification' in window ? (Notification.permission === 'granted' ? 'Allowed' : Notification.permission === 'denied' ? 'Blocked' : 'Off') : 'Unavailable')}</span>
-        </div>
-        <button type="button" id="toggleMornRem" class="toggle-row ${r.morningEnabled ? 'on' : ''}">
-          <span>Morning plan reminder</span><span class="toggle-switch" aria-hidden="true"></span>
-        </button>
-        <button type="button" id="toggleEveRem" class="toggle-row ${r.eveningEnabled ? 'on' : ''}">
-          <span>Evening mood &amp; habit check-in</span><span class="toggle-switch" aria-hidden="true"></span>
-        </button>
-        <button type="button" id="toggleFocusAlert" class="toggle-row ${r.focusAlert !== false ? 'on' : ''}">
-          <span>Focus timer alert (chime &amp; vibrate)</span><span class="toggle-switch" aria-hidden="true"></span>
-        </button>
-        <button type="button" id="toggleStreakNudge" class="toggle-row ${r.streakNudge ? 'on' : ''}">
-          <span>Habit streak nudge</span><span class="toggle-switch" aria-hidden="true"></span>
-        </button>
+        <div class="section-head"><h3>Reminders</h3></div>
+        <p class="muted">Timed background alerts work in the Android app only.</p>
+        <button type="button" id="toggleMornRem" class="toggle-row ${r.morningEnabled ? 'on' : ''}"><span>Morning reminder</span><span class="toggle-switch" aria-hidden="true"></span></button>
+        <button type="button" id="toggleEveRem" class="toggle-row ${r.eveningEnabled ? 'on' : ''}"><span>Evening check-in</span><span class="toggle-switch" aria-hidden="true"></span></button>
+        <button type="button" id="toggleFocusAlert" class="toggle-row ${r.focusAlert !== false ? 'on' : ''}"><span>Focus timer alert</span><span class="toggle-switch" aria-hidden="true"></span></button>
         <div class="form-row-2">
           <div><label class="field-label" for="remMorn">Morning time</label><input id="remMorn" type="time" class="input-base" value="${esc(r.morningTime)}"/></div>
           <div><label class="field-label" for="remEve">Evening time</label><input id="remEve" type="time" class="input-base" value="${esc(r.eveningTime)}"/></div>
         </div>
         <div class="btn-group">
-          <button type="button" id="saveRemBtn" class="btn-primary">Save notifications</button>
-          <button type="button" id="enableNotifBtn" class="btn-soft">Enable</button>
+          <button type="button" id="saveRemBtn" class="btn-primary">Save reminders</button>
           <button type="button" id="testNotifBtn" class="btn-soft">Test alert</button>
         </div>
       </section>
 
       <section class="bento-card card-pad">
-        <div class="section-head"><h3>App Updates</h3></div>
-        <p class="muted">${esc(updateState.msg)}</p>
-        ${updateState.status === 'available' && updateState.latest ? `
-          <div class="goal-card">
-            <strong>Dayflow v${esc(updateState.latest.version)} (Build ${esc(updateState.latest.build)})</strong>
-            <button type="button" id="installUpdBtn" class="btn-primary">Download &amp; Install APK</button>
-          </div>` : ''}
-        <button type="button" id="checkUpdBtn" class="btn-primary">${updateState.status === 'checking' ? 'Checking...' : 'Check for Updates'}</button>
-
-        <details class="adv-box">
-          <summary>Advanced</summary>
-          <div class="adv-body">
-            <p class="muted">Runtime: ${window.DayflowNative ? 'Android APK Native' : 'Web / PWA'}</p>
-            <p class="muted tabular">Installed version: v${esc(APP_VERSION)} (Build ${APP_BUILD})</p>
-            <label class="field-label" for="updUrlInp">Update manifest URL (version.json)</label>
-            <input id="updUrlInp" type="url" class="input-base" value="${esc(getUpdateUrl())}"/>
-            <button type="button" id="saveUpdUrlBtn" class="btn-soft">Save URL</button>
-          </div>
-        </details>
-      </section>
-
-      <section class="bento-card card-pad">
-        <div class="section-head"><h3>Profile &amp; Data</h3><button type="button" id="replaySetupBtn" class="btn-soft">Replay setup</button></div>
+        <div class="section-head"><h3>Data</h3></div>
         <p class="muted">Last local snapshot: ${esc(state.lastBackupDate || 'Never')}. Stays on this device — Export JSON to keep a copy elsewhere.</p>
         <div class="btn-group">
-          <button type="button" id="editProfBtn" class="btn-soft">Edit Name</button>
           <button type="button" id="exportBtn" class="btn-soft">Export JSON</button>
           <label class="btn-soft" style="cursor:pointer;">Import JSON<input id="importInp" type="file" accept="application/json" class="hidden"/></label>
           <button type="button" id="resetBtn" class="btn-danger">Start Fresh</button>
         </div>
       </section>
+
+      <details class="adv-box bento-card">
+        <summary>Advanced</summary>
+        <div class="adv-body">
+          <p class="muted">Runtime: ${window.DayflowNative ? 'Android APK Native' : 'Web / PWA'}</p>
+          <p class="muted tabular">Installed version: v${esc(APP_VERSION)} (Build ${APP_BUILD})</p>
+          <div class="btn-group">
+            <button type="button" id="editProfBtn" class="btn-soft">Edit Name</button>
+            <button type="button" id="replaySetupBtn" class="btn-soft">Replay setup</button>
+          </div>
+          <p class="muted">${esc(updateState.msg)}</p>
+          ${updateState.status === 'available' && updateState.latest ? `<button type="button" id="installUpdBtn" class="btn-primary">Download &amp; Install APK</button>` : ''}
+          <button type="button" id="checkUpdBtn" class="btn-primary">${updateState.status === 'checking' ? 'Checking...' : 'Check for Updates'}</button>
+          <label class="field-label" for="updUrlInp">Update manifest URL (version.json)</label>
+          <input id="updUrlInp" type="url" class="input-base" value="${esc(getUpdateUrl())}"/>
+          <button type="button" id="saveUpdUrlBtn" class="btn-soft">Save URL</button>
+        </div>
+      </details>
     `;
 
     c.querySelectorAll('[data-th]').forEach((b) => { b.onclick = () => { settings.theme = b.dataset.th; applySettings(); render(); }; });
@@ -1643,59 +1568,16 @@
     c.querySelector('#toggleMornRem').onclick = () => { state.reminders.morningEnabled = !state.reminders.morningEnabled; saveState(); render(); };
     c.querySelector('#toggleEveRem').onclick = () => { state.reminders.eveningEnabled = !state.reminders.eveningEnabled; saveState(); render(); };
     c.querySelector('#toggleFocusAlert').onclick = () => { state.reminders.focusAlert = state.reminders.focusAlert === false ? true : false; saveState(); render(); };
-    c.querySelector('#toggleStreakNudge').onclick = () => { state.reminders.streakNudge = !state.reminders.streakNudge; saveState(); render(); };
-    c.querySelector('#enableNotifBtn').onclick = async () => {
-      if ('Notification' in window) {
-        try { const perm = await Notification.requestPermission(); showToast(perm === 'granted' ? 'Notifications enabled' : 'Permission not granted'); } catch (e) {}
-        render();
-      } else {
-        showToast('Notifications not supported in this browser');
-      }
-    };
-    c.querySelector('#testNotifBtn').onclick = () => {
-      triggerFocusAlert('Test notification from Dayflow');
-      showToast('Test alert sent');
-    };
+    c.querySelector('#testNotifBtn').onclick = () => { triggerFocusAlert('Test alert from Dayflow'); showToast('Test alert sent'); };
     c.querySelector('#saveRemBtn').onclick = () => {
       state.reminders.morningTime = c.querySelector('#remMorn').value || '08:00';
       state.reminders.eveningTime = c.querySelector('#remEve').value || '20:30';
       saveState();
       let scheduled = false;
       if (state.reminders.morningEnabled) scheduled = scheduleReminderBridge('Time for your morning plan', state.reminders.morningTime) || scheduled;
-      if (state.reminders.eveningEnabled) scheduled = scheduleReminderBridge('Evening mood & habit check-in', state.reminders.eveningTime) || scheduled;
-      if (state.reminders.streakNudge) scheduled = scheduleReminderBridge('Keep your Dayflow streak alive', state.reminders.eveningTime) || scheduled;
-      showToast(scheduled ? 'Notifications scheduled' : (window.DayflowNative ? 'Notification settings saved' : 'Saved. Timed alerts work in the Android app only.'));
+      if (state.reminders.eveningEnabled) scheduled = scheduleReminderBridge('Evening check-in', state.reminders.eveningTime) || scheduled;
+      showToast(scheduled ? 'Reminders scheduled' : (window.DayflowNative ? 'Saved' : 'Saved. Timed alerts work in the Android app only.'));
     };
-    c.querySelector('#saveUpdUrlBtn').onclick = () => { setUpdateUrl(c.querySelector('#updUrlInp').value.trim()); showToast('URL saved'); };
-    c.querySelector('#checkUpdBtn').onclick = async () => {
-      updateState = { status: 'checking', msg: 'Checking release server...', latest: null }; render();
-      try {
-        const res = await fetch(`${getUpdateUrl()}?t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (Number(data.build || 0) > APP_BUILD && data.apkUrl) {
-          updateState = { status: 'available', msg: 'Update available.', latest: data };
-        } else {
-          updateState = { status: 'latest', msg: 'You are on the latest version.', latest: null };
-        }
-      } catch (e) {
-        updateState = { status: 'error', msg: 'Could not reach update server.', latest: null };
-      }
-      render();
-    };
-    const ib = c.querySelector('#installUpdBtn');
-    if (ib && updateState.latest?.apkUrl) {
-      ib.onclick = () => {
-        if (window.DayflowNative && typeof window.DayflowNative.downloadAndInstallApk === 'function') {
-          window.DayflowNative.downloadAndInstallApk(updateState.latest.apkUrl);
-          showToast('Downloading APK...');
-        } else {
-          window.open(updateState.latest.apkUrl, '_blank', 'noopener');
-        }
-      };
-    }
-    c.querySelector('#replaySetupBtn').onclick = showWelcome;
-    c.querySelector('#editProfBtn').onclick = openNameModal;
     c.querySelector('#exportBtn').onclick = () => {
       state.lastBackupDate = TODAY; saveState();
       const a = document.createElement('a');
@@ -1719,6 +1601,28 @@
       try { localStorage.removeItem(WELCOME_KEY); } catch (e) {}
       state = defaultState(); selectedDate = TODAY; saveState(); showWelcome();
     };
+    c.querySelector('#editProfBtn').onclick = openNameModal;
+    c.querySelector('#replaySetupBtn').onclick = showWelcome;
+    c.querySelector('#saveUpdUrlBtn').onclick = () => { setUpdateUrl(c.querySelector('#updUrlInp').value.trim()); showToast('URL saved'); };
+    c.querySelector('#checkUpdBtn').onclick = async () => {
+      updateState = { status: 'checking', msg: 'Checking release server...', latest: null }; render();
+      try {
+        const res = await fetch(`${getUpdateUrl()}?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (Number(data.build || 0) > APP_BUILD && data.apkUrl) updateState = { status: 'available', msg: 'Update available.', latest: data };
+        else updateState = { status: 'latest', msg: 'You are on the latest version.', latest: null };
+      } catch (e) { updateState = { status: 'error', msg: 'Could not reach update server.', latest: null }; }
+      render();
+    };
+    const ib = c.querySelector('#installUpdBtn');
+    if (ib && updateState.latest?.apkUrl) {
+      ib.onclick = () => {
+        if (window.DayflowNative && typeof window.DayflowNative.downloadAndInstallApk === 'function') {
+          window.DayflowNative.downloadAndInstallApk(updateState.latest.apkUrl); showToast('Downloading APK...');
+        } else window.open(updateState.latest.apkUrl, '_blank', 'noopener');
+      };
+    }
   }
 
   /* ── Modals ── */
@@ -1811,12 +1715,43 @@
       <div class="btn-group">
         <button type="button" id="restBtn" class="btn-soft">${restToday ? 'Undo rest day' : 'Mark rest day'}</button>
         <button type="button" id="freezeBtn" class="btn-soft" ${freezeUsed ? 'disabled' : ''}>${freezeUsed ? 'Freeze used this week' : 'Use streak freeze'}</button>
+        <button type="button" id="editHBtn" class="btn-soft">Edit</button>
+        <button type="button" id="archHBtn" class="btn-soft">${h.archived ? 'Restore' : 'Archive'}</button>
         <button type="button" id="delHBtn" class="btn-danger">Delete</button>
       </div>`, (m) => {
       m.querySelector('#closeM').onclick = closeModal;
       m.querySelector('#restBtn').onclick = () => { h.restDays = h.restDays || {}; h.restDays[TODAY] = !restToday; saveState(); closeModal(); render(); showToast(restToday ? 'Rest day removed' : 'Rest day marked'); };
       m.querySelector('#freezeBtn').onclick = () => { h.freezesUsed = h.freezesUsed || []; if (!h.freezesUsed.includes(mon)) h.freezesUsed.push(mon); saveState(); closeModal(); render(); showToast('Streak freeze applied'); };
+      m.querySelector('#editHBtn').onclick = () => openHabitEditModal(h);
+      m.querySelector('#archHBtn').onclick = () => { h.archived = !h.archived; saveState(); closeModal(); render(); showToast(h.archived ? 'Habit archived' : 'Habit restored'); };
       m.querySelector('#delHBtn').onclick = () => { if (!confirm('Delete this habit and its history?')) return; state.habits = state.habits.filter((x) => x.id !== hid); saveState(); closeModal(); render(); showToast('Habit deleted'); };
+    });
+  }
+
+  function openHabitEditModal(h) {
+    openModal(`<div class="section-head"><h3>Edit Habit</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="heForm" class="stack-sm">
+        <div><label class="field-label">Name</label><input id="heName" class="input-base" required value="${esc(h.name)}"/></div>
+        <div class="form-row-2">
+          <div><label class="field-label">Category</label><select id="heCat" class="input-base"><option ${h.category==='Health'?'selected':''}>Health</option><option ${h.category==='Mind'?'selected':''}>Mind</option><option ${h.category==='Growth'?'selected':''}>Growth</option></select></div>
+          <div><label class="field-label">Goal increment</label><input id="heAmt" type="number" min="1" class="input-base" value="${Number(h.goalUnitAmount)||1}"/></div>
+        </div>
+        <div class="form-row-2">
+          <div><label class="field-label">Schedule</label><select id="heType" class="input-base"><option value="weekdays" ${h.scheduleType!=='weekly'?'selected':''}>Every day</option><option value="weekly" ${h.scheduleType==='weekly'?'selected':''}>Weekly target</option></select></div>
+          <div><label class="field-label">Times/week</label><input id="heWt" type="number" min="1" max="7" class="input-base" value="${Number(h.weeklyTarget)||3}"/></div>
+        </div>
+        <div class="modal-footer"><span></span><button type="submit" class="btn-primary">Save</button></div>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#heForm').onsubmit = (e) => {
+        e.preventDefault();
+        h.name = m.querySelector('#heName').value.trim();
+        h.category = m.querySelector('#heCat').value;
+        h.goalUnitAmount = Number(m.querySelector('#heAmt').value) || 1;
+        h.scheduleType = m.querySelector('#heType').value;
+        h.weeklyTarget = Number(m.querySelector('#heWt').value) || 3;
+        saveState(); closeModal(); render(); showToast('Habit updated');
+      };
     });
   }
 
@@ -1882,7 +1817,7 @@
         if (conflict) { showToast(`Blocked: overlaps protected "${conflict.title}"`); return; }
         const prot = m.querySelector('#bProt').checked;
         state.blocks.push({ id: uid(), date: selectedDate, title: m.querySelector('#bTitle').value.trim(), start, duration: dur, done: false, protected: prot, recurringWeekly: prot, weekday: fromKey(selectedDate).getDay() });
-        saveState(); closeModal(); activeTab = 'today'; render(); showToast('Block scheduled');
+        saveState(); closeModal(); planView = 'week'; activeTab = 'plan'; render(); showToast('Block scheduled');
       };
     });
   }
