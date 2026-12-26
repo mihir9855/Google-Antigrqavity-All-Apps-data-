@@ -99,37 +99,39 @@
     </div>
   </div>
 
-  <!-- Floating Glass Bottom Dock (5 Tabs + Center + Button) -->
-  <nav class="floating-dock floating-dock-5" role="tablist" aria-label="Mobile navigation">
+  <!-- Floating Quick Add Button (bottom-right above dock) -->
+  <button id="fabBtn" class="mobile-fab" type="button" aria-label="Quick add" title="Quick add">
+    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+
+  <!-- Floating Glass Bottom Dock (5 balanced tabs) -->
+  <nav class="floating-dock" role="tablist" aria-label="Mobile navigation">
     <button class="dock-btn tab-btn" role="tab" data-tab="home" aria-selected="true">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>
       </svg>
       <span>Home</span>
     </button>
     <button class="dock-btn tab-btn" role="tab" data-tab="habits" aria-selected="false">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>
       </svg>
       <span>Habits</span>
     </button>
-    <button id="fabBtn" class="dock-add-btn" type="button" aria-label="Quick add" title="Quick add">
-      <svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-    </button>
     <button class="dock-btn tab-btn" role="tab" data-tab="today" aria-selected="false">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
       </svg>
       <span>Today</span>
     </button>
     <button class="dock-btn tab-btn" role="tab" data-tab="plan" aria-selected="false">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="4" width="18" height="17" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>
       </svg>
       <span>Plan</span>
     </button>
     <button class="dock-btn tab-btn" role="tab" data-tab="insights" aria-selected="false">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 19V5M10 19v-7M16 19v-4M22 19V9"/>
       </svg>
       <span>Insights</span>
