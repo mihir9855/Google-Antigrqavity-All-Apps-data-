@@ -149,6 +149,15 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void scheduleReminder(final String title, final String body, final String timeISO) {
+            runOnUiThread(() -> {
+                try {
+                    Toast.makeText(MainActivity.this, title + ": " + body + " scheduled", Toast.LENGTH_SHORT).show();
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
         public void openExternalUrl(final String url) {
             runOnUiThread(() -> {
                 try {

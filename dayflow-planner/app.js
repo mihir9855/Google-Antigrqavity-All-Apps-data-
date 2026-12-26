@@ -1,16 +1,120 @@
 (function () {
   const STORAGE_KEY = 'dayflow_personal_v1';
+  const BACKUP_KEY = 'dayflow_personal_v1_backup';
   const SETTINGS_KEY = 'dayflow_final_settings_v1';
   const WELCOME_KEY = 'dayflow_personal_onboarded_v1';
   const UPDATE_URL_KEY = 'dayflow_update_url';
   const DEFAULT_UPDATE_URL = 'https://github.com/mihir9855/Google-Antigrqavity-All-Apps-data-/releases/download/dayflow-latest/version.json';
+  const SCHEMA_VERSION = 2;
+
   const APP_VERSION = (window.DayflowNative && typeof window.DayflowNative.getVersionName === 'function')
     ? window.DayflowNative.getVersionName()
-    : '2.0.2';
+    : '2.1.0';
   const APP_BUILD = (window.DayflowNative && typeof window.DayflowNative.getVersionCode === 'function')
-    ? Number(window.DayflowNative.getVersionCode()) || 2
-    : 2;
-  let updateState = { status: 'idle', msg: 'Ready to check for updates', latest: null };
+    ? Number(window.DayflowNative.getVersionCode()) || 3
+    : 3;
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const CAT_VARS = { Health: 'var(--cat-health)', Mind: 'var(--cat-mind)', Growth: 'var(--cat-growth)' };
+  const MOOD_META = [
+    { val: 1, face: '😣', label: 'Low' },
+    { val: 2, face: '😕', label: 'Tense' },
+    { val: 3, face: '😐', label: 'Okay' },
+    { val: 4, face: '🙂', label: 'Good' },
+    { val: 5, face: '😌', label: 'Calm' },
+  ];
+  const TAB_TITLES = {
+    home: 'Home',
+    insights: 'Insights',
+    habits: 'Habits',
+    today: 'Today',
+    plan: 'Plan',
+    settings: 'Settings',
+  };
+
+  const GOAL_PRESETS = [
+    { id: 'stress',   icon: '🧘', label: 'Stress-free mind',      area: 'mind' },
+    { id: 'health',   icon: '💪', label: 'Good physical health',  area: 'health' },
+    { id: 'learning', icon: '📚', label: 'Learning new things',   area: 'growth' },
+    { id: 'family',   icon: '👨‍👩‍👧', label: 'Good family time',    area: 'mind' },
+    { id: 'workshop', icon: '🛠️', label: 'New workshop in 2027',  area: 'creative' },
+  ];
+
+  const HABIT_LIBRARY = [
+    { name: '5-minute stress reset',   sub: 'Slow breathing',          category: 'Mind',   goalUnitAmount: 5,  unit: 'min',      scheduleType: 'weekdays', weekdays: [0,1,2,3,4,5,6] },
+    { name: 'Phone-free dinner',       sub: 'Present with family',     category: 'Mind',   goalUnitAmount: 1,  unit: 'dinners',  scheduleType: 'weekdays', weekdays: [0,1,2,3,4,5,6] },
+    { name: 'Morning walk or workout', sub: '30 min movement',         category: 'Health', goalUnitAmount: 1,  unit: 'sessions', scheduleType: 'weekly',   weeklyTarget: 4 },
+    { name: 'Drink 8 glasses water',   sub: 'Stay hydrated',           category: 'Health', goalUnitAmount: 8,  unit: 'glasses',  scheduleType: 'weekdays', weekdays: [0,1,2,3,4,5,6] },
+    { name: 'Read 20 pages',           sub: 'Daily learning',          category: 'Growth', goalUnitAmount: 20, unit: 'pages',    scheduleType: 'weekdays', weekdays: [0,1,2,3,4,5,6] },
+    { name: 'Learn 1 new skill',       sub: '30 min focused study',    category: 'Growth', goalUnitAmount: 30, unit: 'min',      scheduleType: 'weekly',   weeklyTarget: 3 },
+    { name: 'Workshop progress step',  sub: '1 task for the workshop', category: 'Growth', goalUnitAmount: 1,  unit: 'steps',    scheduleType: 'weekly',   weeklyTarget: 3 },
+    { name: 'Lights-out wind down',    sub: 'Screens off 30 min early',category: 'Health', goalUnitAmount: 1,  unit: 'nights',   scheduleType: 'weekdays', weekdays: [0,1,2,3,4,5,6] },
+  ];
+
+  const LIFE_AREAS = [
+    { key: 'health',   label: 'Health',   color: 'var(--cat-health)' },
+    { key: 'mind',     label: 'Mind',     color: 'var(--cat-mind)' },
+    { key: 'growth',   label: 'Growth',   color: 'var(--cat-growth)' },
+    { key: 'family',   label: 'Family',   color: 'var(--accent-2)' },
+    { key: 'workshop', label: 'Workshop', color: 'var(--accent)' },
+  ];
+
+  const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
+
+  /* ── Date Helpers ── */
+  function toKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  function fromKey(k) { const [y, m, d] = String(k || '').split('-').map(Number); return new Date(y || 2026, (m || 1) - 1, d || 1); }
+  function addDays(k, n) { const dt = fromKey(k); dt.setDate(dt.getDate() + n); return toKey(dt); }
+  function getMonday(k) { const dt = fromKey(k); dt.setDate(dt.getDate() + (dt.getDay() === 0 ? -6 : 1 - dt.getDay())); return toKey(dt); }
+  function fmtDateNice(k) { return fromKey(k).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); }
+  function fmtDateLong(k) { return fromKey(k).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); }
+  function fmtHour(h) { return `${h % 12 || 12}:00 ${h >= 12 ? 'PM' : 'AM'}`; }
+  function fmtRange(s, dur) {
+    const f = (v) => { const hh = Math.floor(v), mm = Math.round((v - hh) * 60); return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh >= 12 && hh < 24 ? 'PM' : 'AM'}`; };
+    return `${f(s)} – ${f(s + dur)}`;
+  }
+  function fmtTimer(s) { const v = Math.max(0, Math.floor(s)); return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; }
+  function daysUntil(k) { return Math.max(0, Math.round((fromKey(k) - fromKey(TODAY)) / 86400000)); }
+  function isLastDayOfMonth(k) { const dt = fromKey(k); return new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate() === dt.getDate(); }
+  function uid() { return Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4); }
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+  function greeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
+  function currentSlot() { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; }
+  function timeToMinutes(hhmm) { if (!hhmm || !hhmm.includes(':')) return null; const [h, m] = hhmm.split(':').map(Number); return h * 60 + (m || 0); }
+
+  const TODAY = toKey(new Date());
+
+  /* ── Settings & Theme (Respects OS Dark/Light on first load) ── */
+  function loadSettings() {
+    const prefersDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const def = { theme: prefersDark ? 'obsidian' : 'paper', calm: false };
+    try {
+      const p = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+      if (p) {
+        return {
+          theme: (p.theme === 'obsidian' || p.theme === 'paper') ? p.theme : def.theme,
+          calm: Boolean(p.calm),
+        };
+      }
+    } catch (e) {}
+    return def;
+  }
+  let settings = loadSettings();
+
+  function applySettings() {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', settings.theme);
+    root.setAttribute('data-calm', settings.calm ? 'true' : 'false');
+    const meta = document.getElementById('themeColorMeta');
+    if (meta) meta.setAttribute('content', settings.theme === 'obsidian' ? '#080c12' : '#f6f4ef');
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+  }
+  applySettings();
 
   function getUpdateUrl() {
     try { return localStorage.getItem(UPDATE_URL_KEY) || DEFAULT_UPDATE_URL; } catch (e) { return DEFAULT_UPDATE_URL; }
@@ -19,445 +123,327 @@
     try { localStorage.setItem(UPDATE_URL_KEY, u || DEFAULT_UPDATE_URL); } catch (e) {}
   }
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
-
-  // Final locked palette: Cyan (#06b6d4) + Indigo (#818cf8), Paper Light & Obsidian Dark only
-  const FINAL_PRIMARY = '#06b6d4';
-  const FINAL_SECONDARY = '#818cf8';
-  const THEMES = [
-    { id: 'paper',    name: 'Paper Light',   meta: '#f6f4ef' },
-    { id: 'obsidian', name: 'Obsidian Dark', meta: '#080c12' },
-  ];
-
-  const CAT_COLORS = {
-    Health: '#06b6d4',
-    Mind:   '#818cf8',
-    Growth: '#10b981',
-  };
-
-  const FOCUS_AREAS = [
-    { id: 'fitness',  icon: '💪', label: 'Fitness & Health',   desc: 'Energy & movement', area: 'health' },
-    { id: 'focus',    icon: '🎯', label: 'Focus & Work',       desc: 'Deep productivity', area: 'growth' },
-    { id: 'mind',     icon: '🧘', label: 'Mindfulness & Calm', desc: 'Peace & clarity',   area: 'mind' },
-    { id: 'learning', icon: '📚', label: 'Learning & Growth',  desc: 'Books & new skills',area: 'growth' },
-    { id: 'creative', icon: '✨', label: 'Creative Projects',  desc: 'Build & create',    area: 'creative' },
-    { id: 'sleep',    icon: '🌙', label: 'Sleep & Recovery',   desc: 'Rest & routine',    area: 'health' },
-  ];
-
-  const HABIT_BANK = {
-    fitness: [
-      { name: 'Morning walk or workout', sub: '30 min movement', category: 'Health' },
-      { name: 'Drink 8 glasses of water', sub: 'Stay hydrated', category: 'Health' },
-    ],
-    focus: [
-      { name: 'Deep work block', sub: '60 min distraction-free', category: 'Growth' },
-      { name: 'Plan top 3 priorities', sub: 'Clear daily focus', category: 'Growth' },
-    ],
-    mind: [
-      { name: '10 min calm breathing', sub: 'Reset your mind', category: 'Mind' },
-      { name: 'Evening 3-line journal', sub: 'Reflect & unwind', category: 'Mind' },
-    ],
-    learning: [
-      { name: 'Read 20 pages', sub: 'Daily learning', category: 'Growth' },
-      { name: 'Practice 1 skill', sub: '25 min deliberate study', category: 'Growth' },
-    ],
-    creative: [
-      { name: 'Create for 30 minutes', sub: 'Design, write, or build', category: 'Mind' },
-      { name: 'Capture 1 new idea', sub: 'Keep momentum alive', category: 'Mind' },
-    ],
-    sleep: [
-      { name: 'Digital sunset', sub: 'Screens off 30 min early', category: 'Health' },
-      { name: 'Consistent bedtime', sub: 'Restful recovery', category: 'Health' },
-    ],
-  };
-
-  const IDEAS_LIBRARY = [
-    { name: 'Morning sunlight',  sub: '10 min outside',   category: 'Health', pastel: 2 },
-    { name: 'Vitamin D + water', sub: 'After breakfast',  category: 'Health', pastel: 0 },
-    { name: 'Stretch & posture', sub: '15 min flow',      category: 'Health', pastel: 1 },
-    { name: 'Deep breathing',    sub: '5 quiet minutes',  category: 'Health', pastel: 0 },
-    { name: 'Learn 1 skill',     sub: '25 min focus',     category: 'Growth', pastel: 3 },
-    { name: 'Plan tomorrow',     sub: '3 top priorities', category: 'Growth', pastel: 5 },
-    { name: 'Gratitude list',    sub: '3 quiet lines',    category: 'Mind',   pastel: 4 },
-    { name: 'Digital sunset',    sub: 'Screens off 10:30', category: 'Mind',  pastel: 1 },
-  ];
-
-  const LIFE_AREAS = [
-    { key: 'health',   label: 'Health',   color: '#06b6d4' },
-    { key: 'mind',     label: 'Mind',     color: '#818cf8' },
-    { key: 'growth',   label: 'Growth',   color: '#10b981' },
-    { key: 'travel',   label: 'Travel',   color: '#38bdf8' },
-    { key: 'creative', label: 'Creative', color: '#f472b6' },
-  ];
-
-  const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
-
-  const ICONS = {
-    flame: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.5 4-3 6-3 10a5 5 0 0010 0c0-2-1-4-2-5 0 2-1.5 3-2.5 3 1-3-.5-6.5-2.5-8z"/></svg>',
-    bolt: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>',
-    target: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
-    pulse: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
-    pie: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 118 2.83"/><path d="M22 12A10 10 0 0012 2v10z"/></svg>',
-    radar: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 8.5 18 20 6 20 3 8.5 12 2"/><circle cx="12" cy="12" r="2.5"/></svg>',
-    trophy: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4a2 2 0 01-2-2V5h4M18 9h2a2 2 0 002-2V5h-4M6 4h12v6a6 6 0 01-12 0V4zM12 16v4M8 20h8"/></svg>',
-    grid: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
-    check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>',
-    spark: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
-  };
-
-  function loadSettings() {
-    const def = { theme: 'paper' };
-    try {
-      const p = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
-      if (p && (p.theme === 'paper' || p.theme === 'obsidian')) return { theme: p.theme };
-    } catch (e) {}
-    return def;
-  }
-  let settings = {
-    ...loadSettings(),
-    primary: FINAL_PRIMARY,
-    secondary: FINAL_SECONDARY,
-    font: 'sans',       // Locked: Jakarta Sans
-    density: 'sharp',   // Locked: Crisp & Sharp
-    graphics: { smooth: true, grid: true, glow: true, animate: true, labels: true }, // All permanently ON
-  };
-
-  function applySettings() {
-    const root = document.documentElement;
-    root.setAttribute('data-theme', settings.theme || 'paper');
-    root.style.setProperty('--accent', FINAL_PRIMARY);
-    root.style.setProperty('--accent-2', FINAL_SECONDARY);
-    root.setAttribute('data-font', 'sans');
-    root.setAttribute('data-density', 'sharp');
-    const th = THEMES.find((t) => t.id === settings.theme) || THEMES[0];
-    const meta = document.getElementById('themeColorMeta');
-    if (meta) meta.setAttribute('content', th.meta);
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ theme: settings.theme })); } catch (e) {}
-  }
-  applySettings();
-
-  function toKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
-  function fromKey(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
-  function addDays(k, n) { const dt = fromKey(k); dt.setDate(dt.getDate() + n); return toKey(dt); }
-  function getMonday(k) { const dt = fromKey(k); dt.setDate(dt.getDate() + (dt.getDay() === 0 ? -6 : 1 - dt.getDay())); return toKey(dt); }
-  function fmtDateNice(k) { return fromKey(k).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); }
-  function fmtHour(h) { return `${h % 12 || 12}:00 ${h >= 12 ? 'PM' : 'AM'}`; }
-  function fmtRange(s, dur) {
-    const f = (v) => { const hh = Math.floor(v), mm = Math.round((v - hh) * 60); return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh >= 12 && hh < 24 ? 'PM' : 'AM'}`; };
-    return `${f(s)} – ${f(s + dur)}`;
-  }
-  function uid() { return Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4); }
-  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
-  function daysUntil(k) { return Math.max(0, Math.round((fromKey(k) - fromKey(TODAY)) / 86400000)); }
-
-  const TODAY = toKey(new Date());
-
-  function seed() {
+  /* ── State: Default, Migrate, Load, Save, Auto-Backup ── */
+  function defaultWorkshop() {
     return {
+      title: 'New Workshop 2027',
+      openingDate: '2027-09-01',
+      phases: [
+        { id: 'ph_plan',  name: 'Planning',  deadline: '2027-02-28', milestones: ['Sketch floor layout', 'Finalize tool list'], checklist: [{ id: uid(), text: 'Pick location & budget outline', done: false }] },
+        { id: 'ph_setup', name: 'Setup',     deadline: '2027-05-15', milestones: ['Electrical & lighting', 'Storage benches'], checklist: [{ id: uid(), text: 'Arrange workbenches', done: false }] },
+        { id: 'ph_equip', name: 'Equipment', deadline: '2027-07-31', milestones: ['Core tools installed', 'Safety checks'], checklist: [{ id: uid(), text: 'Install core equipment', done: false }] },
+        { id: 'ph_open',  name: 'Opening',   deadline: '2027-09-01', milestones: ['Soft launch', 'First project built'], checklist: [{ id: uid(), text: 'Invite family for opening day', done: false }] },
+      ],
+    };
+  }
+
+  function defaultState() {
+    return {
+      schemaVersion: SCHEMA_VERSION,
       userName: 'Friend',
-      visionQuote: 'Build your own rhythm, one day at a time.',
+      visionQuote: 'Calm mind, strong body, steady progress.',
       xp: 0,
       habitCat: 'All',
-      countdown: { title: '30-Day Milestone', date: addDays(TODAY, 30) },
-      energy: [50, 50, 50, 50, 50, 50, 50],
-      balance: { health: 50, mind: 50, growth: 50, travel: 50, creative: 50 },
+      countdown: { title: 'Workshop Opening', date: '2027-09-01' },
+      energy: [3, 3, 3, 3, 3, 3, 3], // 1–5 scale, Mon–Sun
+      balance: { health: 50, mind: 50, growth: 50, family: 50, workshop: 50 },
       habits: [],
       goals: [],
       tasks: [],
-      blocks: [],
+      blocks: [
+        { id: 'fam_weekly', date: TODAY, title: 'Family time', start: 19, duration: 1.5, done: false, protected: true, recurringWeekly: true, weekday: 0 },
+      ],
       notes: {},
+      moods: {},
+      sleep: {},
+      learningLog: [],
+      workshop: defaultWorkshop(),
+      familyMoments: [],
+      reviews: [],
+      timer: { mode: 'focus', durationSec: 25 * 60, remainingSec: 25 * 60, running: false, endAt: null, linkedGoalId: '' },
+      reminders: { morningEnabled: false, morningTime: '08:00', eveningEnabled: false, eveningTime: '20:30' },
+      lastBackupDate: '',
     };
+  }
+
+  function migrateState(raw) {
+    const def = defaultState();
+    const s = (raw && typeof raw === 'object') ? { ...def, ...raw } : def;
+
+    s.habits = Array.isArray(s.habits) ? s.habits.map((h) => ({
+      scheduleType: 'weekdays',
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      weeklyTarget: 3,
+      goalUnitAmount: 1,
+      restDays: {},
+      freezesUsed: [],
+      log: {},
+      ...h,
+    })) : [];
+
+    s.goals = Array.isArray(s.goals) ? s.goals.map((g) => ({
+      deadline: '2027-12-31',
+      milestones: [
+        { q: 'Q1', text: 'Build foundation', done: false },
+        { q: 'Q2', text: 'Hit halfway mark', done: false },
+        { q: 'Q3', text: 'Stay consistent', done: false },
+        { q: 'Q4', text: 'Complete goal', done: false },
+      ],
+      linkedHabitIds: [],
+      archived: false,
+      ...g,
+    })) : [];
+
+    s.tasks = Array.isArray(s.tasks) ? s.tasks : [];
+    s.blocks = Array.isArray(s.blocks) ? s.blocks : def.blocks;
+    s.notes = (s.notes && typeof s.notes === 'object') ? s.notes : {};
+    s.moods = (s.moods && typeof s.moods === 'object') ? s.moods : {};
+    s.sleep = (s.sleep && typeof s.sleep === 'object') ? s.sleep : {};
+    s.learningLog = Array.isArray(s.learningLog) ? s.learningLog : [];
+    s.workshop = (s.workshop && Array.isArray(s.workshop.phases)) ? s.workshop : def.workshop;
+    s.familyMoments = Array.isArray(s.familyMoments) ? s.familyMoments : [];
+    s.reviews = Array.isArray(s.reviews) ? s.reviews : [];
+    s.timer = { ...def.timer, ...(s.timer || {}) };
+    s.reminders = { ...def.reminders, ...(s.reminders || {}) };
+
+    // Convert old 0–100 energy values cleanly to 1–5 scale without data loss
+    if (!Array.isArray(s.energy) || s.energy.length !== 7) {
+      s.energy = [3, 3, 3, 3, 3, 3, 3];
+    } else if (s.energy.some((v) => v > 5)) {
+      s.energy = s.energy.map((v) => Math.max(1, Math.min(5, Math.round(v / 20))));
+    }
+
+    s.balance = { ...def.balance, ...(s.balance || {}) };
+    s.schemaVersion = SCHEMA_VERSION;
+    return s;
   }
 
   function loadState() {
     try {
-      const p = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (p && Array.isArray(p.habits) && Array.isArray(p.tasks)) return p;
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (raw) {
+        const migrated = migrateState(raw);
+        if ((raw.schemaVersion || 1) < SCHEMA_VERSION) {
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated)); } catch (e) {}
+        }
+        return migrated;
+      }
     } catch (e) {}
-    const s = seed();
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch (e) {}
-    return s;
+    const fresh = defaultState();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh)); } catch (e) {}
+    return fresh;
   }
-  function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+
+  function autoBackupIfNeeded() {
+    if (state.lastBackupDate === TODAY) return;
+    state.lastBackupDate = TODAY;
+    try { localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function saveState() {
+    autoBackupIfNeeded();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
 
   let state = loadState();
+  autoBackupIfNeeded();
+
+  let activeTab = 'home';
   let selectedDate = TODAY;
-  let activeTab = 'dashboard'; // Dashboard IS the Home page!
+  let planView = 'week'; // 'week' | 'month' | 'workshop' | 'family'
   let calendarMonth = new Date(fromKey(TODAY).getFullYear(), fromKey(TODAY).getMonth(), 1);
-  let timerMode = 'focus', timerSec = 25 * 60, timerId = null;
+  let updateState = { status: 'idle', msg: 'Ready to check for updates', latest: null };
+  let timerInterval = null;
+  let timerFinishedShown = false;
 
-  const TAB_TITLES = {
-    dashboard: 'Dashboard',
-    habits: 'Habits & Goals',
-    today: 'Today Focus',
-    calendar: 'Calendar',
-    settings: 'Theme & Settings',
-  };
-
-  function fmtTimer(s) { return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
-  function greeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
-  function currentSlot() { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; }
-  function computeStreak(h) { let s = 0, c = h.log[TODAY] ? TODAY : addDays(TODAY, -1); while (h.log[c]) { s++; c = addDays(c, -1); } return s; }
-  function overallStreak() { let s = 0, c = state.habits.some((h) => h.log[TODAY]) ? TODAY : addDays(TODAY, -1); while (state.habits.some((h) => h.log[c])) { s++; c = addDays(c, -1); } return s; }
-
-  // Animated Welcome & Personalized Onboarding Quiz
-  const welcomeEl = document.getElementById('welcomeScreen');
-  const onboardCard = document.getElementById('onboardCard');
-  let obStep = 0;
-  let obData = {
-    name: '',
-    rhythm: 'early',
-    focus: ['fitness', 'focus'],
-    intensity: 5,
-    goal: 'Build a consistent daily routine',
-    eventTitle: '',
-    eventDate: addDays(TODAY, 30),
-  };
-
-  const ANIM_LOGO_SVG = `
-    <div class="anim-logo-wrap" aria-hidden="true">
-      <svg class="welcome-logo" viewBox="0 0 128 128" fill="none">
-        <defs>
-          <linearGradient id="obGrad" x1="20" y1="18" x2="108" y2="110" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="var(--accent)"/>
-            <stop offset="100%" stop-color="var(--accent-2)"/>
-          </linearGradient>
-        </defs>
-        <rect width="128" height="128" rx="30" fill="rgba(6,182,212,0.08)" stroke="url(#obGrad)" stroke-opacity="0.45" stroke-width="2.5"/>
-        <path class="anim-hex" d="M64 22L99 42v44L64 106 29 86V42L64 22z" stroke="url(#obGrad)" stroke-width="7" stroke-linejoin="round" fill="url(#obGrad)" fill-opacity="0.12"/>
-        <path class="anim-wave" d="M40 72C48 72 51 54 60 54s11 24 20 24c4 0 6-6 8-12" stroke="var(--text)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle class="anim-node" cx="88" cy="48" r="6" fill="var(--accent)"/>
-      </svg>
-    </div>`;
-
-  function buildPersonalState(ans) {
-    const nm = (ans.name || '').trim() || 'Friend';
-    const selectedFocus = ans.focus.length ? ans.focus : ['fitness', 'focus'];
-    const targetCount = Number(ans.intensity) || 5;
-
-    // Generate habits strictly from selected focus areas
-    const pool = [];
-    for (let round = 0; round < 2; round++) {
-      for (const fid of selectedFocus) {
-        const list = HABIT_BANK[fid] || [];
-        if (list[round]) pool.push(list[round]);
-      }
-    }
-    const chosen = pool.slice(0, targetCount);
-    const habits = chosen.map((h, i) => ({
-      id: `h_${uid()}_${i}`,
-      name: h.name,
-      sub: h.sub,
-      category: h.category,
-      pastel: i % 6,
-      log: {},
-    }));
-
-    // Peak energy rhythm -> quote, task slots, time blocks
-    const rhythmCfg = {
-      early:    { slot: 'morning',   quote: 'Own the morning, own the day.',            start: 6.5, block1: 'Morning routine', block2: 'Deep focus session', block3: 'Active recharge' },
-      balanced: { slot: 'afternoon', quote: 'Steady momentum beats perfection.',         start: 8.5, block1: 'Plan & warm up',  block2: 'Main priority work', block3: 'Reflect & unwind' },
-      night:    { slot: 'evening',   quote: 'Quiet focus unlocks your best ideas.',      start: 10,  block1: 'Slow start',      block2: 'Afternoon flow',     block3: 'Evening deep work' },
-    }[ans.rhythm] || { slot: 'morning', quote: 'Small steps every day.', start: 8, block1: 'Morning setup', block2: 'Focus block', block3: 'Review day' };
-
-    const tasks = [
-      { id: uid(), date: TODAY, text: `Set up your ${rhythmCfg.slot} routine`, slot: rhythmCfg.slot, tag: 'start', done: false },
-      { id: uid(), date: TODAY, text: chosen[0] ? chosen[0].name : 'Complete your first habit', slot: 'morning', tag: 'habit', done: false },
-      { id: uid(), date: TODAY, text: `Work toward: ${ans.goal || 'My main goal'}`, slot: rhythmCfg.slot, tag: 'goal', done: false },
-    ];
-
-    const blocks = [
-      { id: uid(), date: TODAY, title: rhythmCfg.block1, start: rhythmCfg.start,     duration: 1,   done: false },
-      { id: uid(), date: TODAY, title: rhythmCfg.block2, start: rhythmCfg.start + 2, duration: 1.5, done: false },
-      { id: uid(), date: TODAY, title: rhythmCfg.block3, start: rhythmCfg.start + 6, duration: 1,   done: false },
-    ];
-
-    const goals = [
-      { id: uid(), title: (ans.goal || 'Build a consistent daily routine').trim(), current: 0, target: 30, unit: 'days', color: '#06b6d4' },
-    ];
-    if (selectedFocus.includes('learning')) {
-      goals.push({ id: uid(), title: 'Finish reading 1 book', current: 0, target: 200, unit: 'pages', color: '#818cf8' });
-    }
-    if (selectedFocus.includes('fitness')) {
-      goals.push({ id: uid(), title: 'Complete 20 workouts', current: 0, target: 20, unit: 'sessions', color: '#10b981' });
-    }
-
-    const bal = { health: 40, mind: 40, growth: 40, travel: 40, creative: 40 };
-    selectedFocus.forEach((fid) => {
-      const f = FOCUS_AREAS.find((x) => x.id === fid);
-      if (f) bal[f.area] = 75;
-    });
-
-    return {
-      userName: nm,
-      visionQuote: rhythmCfg.quote,
-      xp: 0,
-      habitCat: 'All',
-      countdown: {
-        title: (ans.eventTitle || '').trim() || '30-Day Milestone',
-        date: ans.eventDate || addDays(TODAY, 30),
-      },
-      energy: [50, 50, 50, 50, 50, 50, 50],
-      balance: bal,
-      habits,
-      goals,
-      tasks,
-      blocks,
-      notes: { [TODAY]: `Day 1 in Dayflow! Focus: ${(ans.goal || 'stay consistent').trim()}.` },
-    };
+  /* ── Streak & Goal Progress Logic ── */
+  function isHabitScheduled(h, dateKey) {
+    if (h.scheduleType === 'weekly') return true;
+    const days = Array.isArray(h.weekdays) && h.weekdays.length ? h.weekdays : [0,1,2,3,4,5,6];
+    return days.includes(fromKey(dateKey).getDay());
   }
 
-  function renderOnboarding() {
-    if (!onboardCard) return;
-    const totalQ = 4;
-    const progHtml = obStep >= 1 && obStep <= totalQ ? `
-      <div class="ob-top">
-        <button type="button" class="ob-back" id="obBackBtn" aria-label="Back">←</button>
-        <div class="ob-prog-track"><div class="ob-prog-fill" style="width:${(obStep / totalQ) * 100}%;"></div></div>
-        <span class="ob-step-lbl">${obStep}/${totalQ}</span>
-      </div>` : '';
-
-    let body = '';
-    if (obStep === 0) {
-      body = `
-        ${ANIM_LOGO_SVG}
-        <span class="welcome-badge">Dayflow · Personal Life OS</span>
-        <h1 class="welcome-title">Build your<br/>own rhythm.</h1>
-        <p class="welcome-sub">Answer 4 quick questions and we'll craft your custom habits, daily plan, time blocks, and dashboard — zero clutter.</p>
-        <button type="button" class="welcome-cta" id="obNextBtn">
-          <span>Personalize My App</span>
-          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </button>`;
-    } else if (obStep === 1) {
-      body = `${progHtml}
-        <h2 class="ob-q-title">First, tell us about you</h2>
-        <p class="ob-q-sub">We'll shape your daily schedule around your energy.</p>
-        <div class="ob-field">
-          <label for="obNameInp">What should we call you?</label>
-          <input id="obNameInp" type="text" class="input-base" value="${esc(obData.name)}" placeholder="Your name (e.g. Mihir)"/>
-        </div>
-        <div class="ob-field">
-          <label>When is your peak energy?</label>
-          <div class="ob-grid-3">
-            ${[['early','🌅','Early Bird','6 AM start'],['balanced','☀️','Balanced','8:30 AM'],['night','🌙','Night Owl','10 AM+']].map(([id, ico, lbl, sub]) => `
-              <button type="button" class="ob-choice ${obData.rhythm === id ? 'active' : ''}" data-rhythm="${id}">
-                <span class="ob-choice-ico">${ico}</span><strong>${lbl}</strong><span>${sub}</span>
-              </button>`).join('')}
-          </div>
-        </div>
-        <button type="button" class="welcome-cta" id="obNextBtn">Continue →</button>`;
-    } else if (obStep === 2) {
-      body = `${progHtml}
-        <h2 class="ob-q-title">What matters most?</h2>
-        <p class="ob-q-sub">Pick 1 or more focus areas for your habits.</p>
-        <div class="ob-grid-2">
-          ${FOCUS_AREAS.map((f) => `
-            <button type="button" class="ob-choice ${obData.focus.includes(f.id) ? 'active' : ''}" data-focus="${f.id}">
-              <span class="ob-choice-ico">${f.icon}</span><strong>${f.label}</strong><span>${f.desc}</span>
-            </button>`).join('')}
-        </div>
-        <button type="button" class="welcome-cta" id="obNextBtn">Continue →</button>`;
-    } else if (obStep === 3) {
-      body = `${progHtml}
-        <h2 class="ob-q-title">Daily habit pace?</h2>
-        <p class="ob-q-sub">Start comfortable so you build lasting streaks.</p>
-        <div class="ob-grid-3">
-          ${[[3,'🌱','Light','3 habits'],[5,'⚡','Steady','5 habits'],[7,'🚀','Ambitious','7 habits']].map(([n, ico, lbl, sub]) => `
-            <button type="button" class="ob-choice ${obData.intensity === n ? 'active' : ''}" data-int="${n}">
-              <span class="ob-choice-ico">${ico}</span><strong>${lbl}</strong><span>${sub}</span>
-            </button>`).join('')}
-        </div>
-        <button type="button" class="welcome-cta" id="obNextBtn">Continue →</button>`;
-    } else if (obStep === 4) {
-      body = `${progHtml}
-        <h2 class="ob-q-title">Your #1 goal right now</h2>
-        <p class="ob-q-sub">We'll track it right at the top of your routine.</p>
-        <div class="ob-field">
-          <label for="obGoalInp">Main Goal</label>
-          <input id="obGoalInp" type="text" class="input-base" value="${esc(obData.goal)}" placeholder="e.g. Build a daily routine"/>
-        </div>
-        <div class="ob-chips">
-          ${['Build a daily routine','Get fitter & healthier','Finish my big project','Read more books'].map((g) => `<button type="button" class="ob-chip" data-gchip="${g}">${g}</button>`).join('')}
-        </div>
-        <div class="form-row-2" style="width:100%;text-align:left;">
-          <div class="ob-field"><label for="obEvTitle">Milestone (optional)</label><input id="obEvTitle" type="text" class="input-base" value="${esc(obData.eventTitle)}" placeholder="e.g. 30-Day Check"/></div>
-          <div class="ob-field"><label for="obEvDate">Target Date</label><input id="obEvDate" type="date" class="input-base" value="${obData.eventDate}"/></div>
-        </div>
-        <button type="button" class="welcome-cta" id="obBuildBtn">Build My Dayflow ✨</button>`;
-    } else if (obStep === 5) {
-      const tags = obData.focus.map((id) => FOCUS_AREAS.find((f) => f.id === id)?.label).filter(Boolean);
-      body = `
-        <div class="build-ring" aria-hidden="true"></div>
-        <h2 class="ob-q-title">Crafting your plan...</h2>
-        <p class="ob-q-sub">Setting up ${obData.intensity} habits, time blocks, and your dashboard.</p>
-        <div class="build-tags">${tags.map((t) => `<span class="build-tag">✓ ${esc(t)}</span>`).join('')}</div>`;
-    }
-
-    onboardCard.innerHTML = `<div class="onboard-step-anim" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:13px;">${body}</div>`;
-
-    const back = onboardCard.querySelector('#obBackBtn');
-    if (back) back.onclick = () => { obStep = Math.max(0, obStep - 1); renderOnboarding(); };
-
-    const next = onboardCard.querySelector('#obNextBtn');
-    if (next) next.onclick = () => {
-      if (obStep === 1) {
-        const inp = onboardCard.querySelector('#obNameInp');
-        if (inp) obData.name = inp.value.trim();
-      }
-      if (obStep === 2 && !obData.focus.length) obData.focus = ['fitness'];
-      obStep++; renderOnboarding();
-    };
-
-    onboardCard.querySelectorAll('[data-rhythm]').forEach((b) => { b.onclick = () => { obData.rhythm = b.dataset.rhythm; const inp = onboardCard.querySelector('#obNameInp'); if (inp) obData.name = inp.value; renderOnboarding(); }; });
-    onboardCard.querySelectorAll('[data-focus]').forEach((b) => {
-      b.onclick = () => {
-        const id = b.dataset.focus;
-        if (obData.focus.includes(id)) {
-          if (obData.focus.length > 1) obData.focus = obData.focus.filter((x) => x !== id);
-        } else {
-          obData.focus.push(id);
+  // Computes habit streak honoring rest days, scheduled weekdays, weekly targets, and 1 weekly freeze.
+  function computeHabitStreak(h) {
+    if (h.scheduleType === 'weekly') {
+      const target = Math.max(1, Number(h.weeklyTarget) || 3);
+      let streak = 0;
+      let mon = getMonday(TODAY);
+      for (let w = 0; w < 52; w++) {
+        let count = 0;
+        let hasRest = false;
+        for (let i = 0; i < 7; i++) {
+          const d = addDays(mon, i);
+          if (h.log && h.log[d]) count++;
+          if (h.restDays && h.restDays[d]) hasRest = true;
         }
-        renderOnboarding();
-      };
+        const frozen = Array.isArray(h.freezesUsed) && h.freezesUsed.includes(mon);
+        if (count >= target || (frozen && count > 0) || (w === 0 && count > 0)) {
+          streak += count;
+        } else if (w === 0 && (count === 0 || hasRest)) {
+          // Current week still in progress; continue checking prior weeks
+        } else if (frozen) {
+          // Freeze protects the streak week
+        } else {
+          break;
+        }
+        mon = addDays(mon, -7);
+      }
+      return streak;
+    }
+
+    let s = 0;
+    let cursor = (h.log && h.log[TODAY]) ? TODAY : addDays(TODAY, -1);
+    for (let i = 0; i < 365; i++) {
+      const done = Boolean(h.log && h.log[cursor]);
+      const rest = Boolean(h.restDays && h.restDays[cursor]);
+      const scheduled = isHabitScheduled(h, cursor);
+      const mon = getMonday(cursor);
+      const frozen = Array.isArray(h.freezesUsed) && h.freezesUsed.includes(mon);
+      if (done) {
+        s++;
+      } else if (rest || !scheduled || frozen) {
+        // Rest day, non-scheduled weekday, or weekly freeze does not break streak
+      } else {
+        break;
+      }
+      cursor = addDays(cursor, -1);
+    }
+    return s;
+  }
+
+  function computeBestStreak(h) {
+    let best = 0, run = 0;
+    for (let i = 180; i >= 0; i--) {
+      const d = addDays(TODAY, -i);
+      if (h.log && h.log[d]) { run++; if (run > best) best = run; }
+      else if ((h.restDays && h.restDays[d]) || !isHabitScheduled(h, d)) { /* keep run */ }
+      else { run = 0; }
+    }
+    return Math.max(best, computeHabitStreak(h));
+  }
+
+  function completionRate30(h) {
+    let due = 0, done = 0;
+    for (let i = 0; i < 30; i++) {
+      const d = addDays(TODAY, -i);
+      if (h.restDays && h.restDays[d]) continue;
+      if (h.scheduleType === 'weekly' || isHabitScheduled(h, d)) {
+        due++;
+        if (h.log && h.log[d]) done++;
+      }
+    }
+    if (h.scheduleType === 'weekly') {
+      const expected = Math.max(1, Math.round((Number(h.weeklyTarget) || 3) * (30 / 7)));
+      return Math.min(100, Math.round((done / expected) * 100));
+    }
+    return due ? Math.round((done / due) * 100) : 0;
+  }
+
+  function overallStreak() {
+    let s = 0;
+    let c = state.habits.some((h) => h.log && h.log[TODAY]) ? TODAY : addDays(TODAY, -1);
+    for (let i = 0; i < 365; i++) {
+      if (state.habits.some((h) => h.log && h.log[c])) s++;
+      else break;
+      c = addDays(c, -1);
+    }
+    return s;
+  }
+
+  function applyLinkedGoals(habit, deltaSign) {
+    const amt = Number(habit.goalUnitAmount) || 1;
+    let changed = 0;
+    state.goals.forEach((g) => {
+      if (g.archived) return;
+      if (Array.isArray(g.linkedHabitIds) && g.linkedHabitIds.includes(habit.id)) {
+        g.current = Math.max(0, Math.min(g.target, g.current + deltaSign * amt));
+        changed++;
+      }
     });
-    onboardCard.querySelectorAll('[data-int]').forEach((b) => { b.onclick = () => { obData.intensity = Number(b.dataset.int); renderOnboarding(); }; });
-    onboardCard.querySelectorAll('[data-gchip]').forEach((b) => { b.onclick = () => { obData.goal = b.dataset.gchip; const gi = onboardCard.querySelector('#obGoalInp'); if (gi) gi.value = obData.goal; }; });
-
-    const buildBtn = onboardCard.querySelector('#obBuildBtn');
-    if (buildBtn) buildBtn.onclick = () => {
-      obData.goal = onboardCard.querySelector('#obGoalInp')?.value.trim() || 'Build a consistent daily routine';
-      obData.eventTitle = onboardCard.querySelector('#obEvTitle')?.value.trim() || '';
-      obData.eventDate = onboardCard.querySelector('#obEvDate')?.value || addDays(TODAY, 30);
-      obStep = 5; renderOnboarding();
-      setTimeout(() => {
-        state = buildPersonalState(obData);
-        selectedDate = TODAY;
-        activeTab = 'dashboard';
-        saveState();
-        hideWelcome();
-        render(true);
-        showToast(`Welcome, ${state.userName}! Your plan is ready.`);
-      }, 1250);
-    };
+    return changed;
   }
 
-  function showWelcome() {
-    obStep = 0;
-    obData.name = state.userName || '';
-    if (welcomeEl) welcomeEl.classList.remove('hidden');
-    renderOnboarding();
+  function toggleHabit(habitId, dateKey, animateRow) {
+    const h = state.habits.find((x) => x.id === habitId);
+    if (!h) return;
+    h.log = h.log || {};
+    const was = Boolean(h.log[dateKey]);
+    h.log[dateKey] = !was;
+    if (!was) {
+      state.xp = (state.xp || 0) + 10;
+      const linked = applyLinkedGoals(h, 1);
+      showToast(linked ? `Done! ${linked} linked goal updated.` : 'Habit done');
+    } else {
+      state.xp = Math.max(0, (state.xp || 0) - 10);
+      applyLinkedGoals(h, -1);
+    }
+    saveState();
+    render();
+    if (animateRow && !was && !settings.calm) {
+      const el = document.querySelector(`[data-hrow="${habitId}"]`);
+      if (el) {
+        el.classList.add('card-pulse');
+        const btn = el.querySelector('.habit-toggle-btn');
+        if (btn) btn.classList.add('check-pop');
+      }
+    }
   }
-  function hideWelcome() {
-    if (welcomeEl) welcomeEl.classList.add('hidden');
-    try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) {}
-  }
-  try { if (!localStorage.getItem(WELCOME_KEY)) showWelcome(); } catch (e) { showWelcome(); }
 
-  // Toast / Undo Snackbar
+  function blocksForDate(dateKey) {
+    const dow = fromKey(dateKey).getDay();
+    return state.blocks
+      .filter((b) => b.date === dateKey || (b.recurringWeekly && b.weekday === dow))
+      .sort((a, b) => a.start - b.start);
+  }
+
+  function hasProtectedOverlap(dateKey, start, duration) {
+    const end = start + duration;
+    return blocksForDate(dateKey).find((b) => b.protected && start < (b.start + b.duration) && end > b.start);
+  }
+
+  /* ── Persistent Pomodoro Timer ── */
+  function getTimerRemainingSec() {
+    const t = state.timer;
+    if (t.running && t.endAt) {
+      return Math.max(0, Math.ceil((t.endAt - Date.now()) / 1000));
+    }
+    return Math.max(0, Number(t.remainingSec) || t.durationSec);
+  }
+
+  function syncTimerTick() {
+    const t = state.timer;
+    if (!t.running || !t.endAt) return;
+    const rem = getTimerRemainingSec();
+    const el = document.getElementById('pomoVal');
+    if (el) el.textContent = fmtTimer(rem);
+    if (rem <= 0 && !timerFinishedShown) {
+      timerFinishedShown = true;
+      t.running = false;
+      t.endAt = null;
+      t.remainingSec = t.durationSec;
+      saveState();
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      if (activeTab === 'today') render();
+      if (t.mode === 'focus') openFocusCompleteModal(Math.round(t.durationSec / 60));
+      else showToast('Break finished');
+    }
+  }
+
+  function ensureTimerLoop() {
+    if (state.timer.running && !timerInterval) {
+      timerFinishedShown = false;
+      timerInterval = setInterval(syncTimerTick, 500);
+    } else if (!state.timer.running && timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  /* ── UI Feedback & Modal ── */
   function showToast(msg, onUndo) {
     const el = document.getElementById('toast');
+    if (!el) return;
     if (onUndo) {
       el.innerHTML = `<span>${esc(msg)}</span><button type="button" class="toast-undo" id="toastUndoBtn">Undo</button>`;
       el.querySelector('#toastUndoBtn').onclick = () => { el.classList.add('hidden'); onUndo(); };
@@ -466,86 +452,64 @@
     }
     el.classList.remove('hidden');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.add('hidden'), onUndo ? 3800 : 2000);
+    showToast._t = setTimeout(() => el.classList.add('hidden'), onUndo ? 4000 : 2200);
   }
 
-  function popXP(x, y, txt = '+10 XP') {
-    const el = document.createElement('div');
-    el.className = 'xp-pop'; el.textContent = txt;
-    el.style.left = `${x || window.innerWidth / 2}px`; el.style.top = `${y || 240}px`;
-    document.body.appendChild(el); setTimeout(() => el.remove(), 900);
-  }
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  const modalCard = document.getElementById('modalCard');
 
-  function ringSvg(pct, size = 104, color = 'var(--accent)', stroke = 9) {
-    const r = (size - stroke - 4) / 2, circ = 2 * Math.PI * r, off = circ * (1 - Math.min(1, Math.max(0, pct) / 100));
-    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);flex-shrink:0;">
-      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--surface-soft)" stroke-width="${stroke}"/>
-      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}" class="${settings.graphics.glow ? 'svg-glow' : ''}"/>
+  function openModal(html, onMount) {
+    modalCard.innerHTML = `<div class="sheet-drag-zone" aria-hidden="true"><div class="sheet-handle"></div></div>${html}`;
+    modalBackdrop.classList.remove('hidden');
+    if (onMount) onMount(modalCard);
+  }
+  function closeModal() {
+    modalBackdrop.classList.add('hidden');
+    modalCard.innerHTML = '';
+  }
+  modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modalBackdrop.classList.contains('hidden')) closeModal(); });
+
+  /* ── SVG Charts ── */
+  function ringSvg(pct, size = 96, color = 'var(--accent)', stroke = 8) {
+    const r = (size - stroke - 4) / 2, circ = 2 * Math.PI * r;
+    const off = circ * (1 - Math.min(1, Math.max(0, pct) / 100));
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);flex-shrink:0;" aria-hidden="true">
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--surface-soft)" stroke-width="${stroke}"/>
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}" class="svg-glow"/>
     </svg>`;
   }
 
-  function sparklineSvg(vals, color = 'var(--accent)') {
-    const W = 120, H = 28, pad = 3;
-    const maxV = Math.max(100, ...vals), minV = Math.min(0, ...vals);
-    const pts = vals.map((v, i) => [pad + (i / (vals.length - 1)) * (W - pad * 2), H - pad - ((v - minV) / (maxV - minV || 1)) * (H - pad * 2)]);
-    const d = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-    return `<svg class="mini-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  }
-
-  // Weekly Curve with ZERO overlapping labels
-  function smoothAreaChartSvg(values, labels, counts) {
-    const W = 540, H = 212, padL = 48, padR = 26, padT = 28, padB = 34;
+  function weeklyCurveSvg(values, labels, counts) {
+    const W = 540, H = 200, padL = 48, padR = 24, padT = 24, padB = 34;
     const gW = W - padL - padR, gH = H - padT - padB;
-    const maxV = Math.max(100, ...values);
-    const pts = values.map((v, i) => ({
-      x: padL + (i / (values.length - 1)) * gW,
-      y: padT + gH - (v / maxV) * gH,
-      v, lbl: labels[i], cnt: counts[i],
-    }));
-
-    const linePath = settings.graphics.smooth
-      ? pts.reduce((acc, p, i) => {
-          if (i === 0) return `M${p.x},${p.y}`;
-          const prev = pts[i - 1], cx = (prev.x + p.x) / 2;
-          return `${acc} C${cx},${prev.y} ${cx},${p.y} ${p.x},${p.y}`;
-        }, '')
-      : pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
-
+    const pts = values.map((v, i) => ({ x: padL + (i / (values.length - 1)) * gW, y: padT + gH - (v / 100) * gH, v, lbl: labels[i], cnt: counts[i] }));
+    const linePath = pts.reduce((acc, p, i) => {
+      if (i === 0) return `M${p.x},${p.y}`;
+      const prev = pts[i - 1], cx = (prev.x + p.x) / 2;
+      return `${acc} C${cx},${prev.y} ${cx},${p.y} ${p.x},${p.y}`;
+    }, '');
     const areaPath = `${linePath} L${pts[pts.length - 1].x},${padT + gH} L${pts[0].x},${padT + gH} Z`;
-    const grid = settings.graphics.grid
-      ? [0, 0.25, 0.5, 0.75, 1].map((f) => {
-          const y = padT + gH * (1 - f);
-          return `<line x1="${padL - 4}" y1="${y}" x2="${W - padR + 6}" y2="${y}" stroke="var(--border)" stroke-dasharray="${f === 0 ? '' : '3 5'}"/>
-                  <text x="${padL - 10}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="var(--text-soft)">${Math.round(f * 100)}%</text>`;
-        }).join('')
-      : '';
+    const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+      const y = padT + gH * (1 - f);
+      return `<line x1="${padL - 4}" y1="${y}" x2="${W - padR + 4}" y2="${y}" stroke="var(--border)" stroke-dasharray="${f === 0 ? '' : '3 5'}"/>
+              <text x="${padL - 10}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--text-soft)">${Math.round(f * 100)}%</text>`;
+    }).join('');
     const last = pts[pts.length - 1];
-
     return {
       pts, W,
-      svg: `<svg id="trendSvg" viewBox="0 0 ${W} ${H}" class="chart-svg ${settings.graphics.glow ? 'glow-on' : ''} ${settings.graphics.animate ? 'anim-on' : ''}" role="img" aria-label="Interactive weekly completion trend">
-        <defs>
-          <linearGradient id="dfAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.40"/>
-            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>
-          </linearGradient>
-          <linearGradient id="dfLineGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="var(--accent)"/>
-            <stop offset="100%" stop-color="var(--accent-2)"/>
-          </linearGradient>
-        </defs>
+      svg: `<svg id="trendSvg" viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Weekly completion curve">
+        <defs><linearGradient id="dfArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.32"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"/></linearGradient></defs>
         ${grid}
-        <path d="${areaPath}" fill="url(#dfAreaGrad)"/>
-        <path d="${linePath}" fill="none" stroke="url(#dfLineGrad)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="svg-glow chart-draw"/>
-        <line id="scrubGuide" x1="${last.x}" y1="${padT}" x2="${last.x}" y2="${padT + gH}" stroke="var(--accent-2)" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.65"/>
-        <circle id="scrubDot" cx="${last.x}" cy="${last.y}" r="10" fill="var(--accent-2)" opacity="0.24"/>
+        <path d="${areaPath}" fill="url(#dfArea)"/>
+        <path d="${linePath}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" class="svg-glow"/>
+        <line id="scrubGuide" x1="${last.x}" y1="${padT}" x2="${last.x}" y2="${padT + gH}" stroke="var(--accent-2)" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <circle id="scrubDot" cx="${last.x}" cy="${last.y}" r="8" fill="var(--accent-2)" opacity="0.28"/>
         ${pts.map((p, i) => {
           const anchor = i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle';
-          return `<g>
-            <circle cx="${p.x}" cy="${p.y}" r="4.8" fill="var(--surface)" stroke="${i === pts.length - 1 ? 'var(--accent-2)' : 'var(--accent)'}" stroke-width="2.5"/>
-            ${settings.graphics.labels ? `<text x="${p.x}" y="${p.y - 12}" text-anchor="${anchor}" font-size="11" font-weight="700" fill="var(--text)">${p.v}%</text>` : ''}
-            <text x="${p.x}" y="${H - 10}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-muted)">${p.lbl}</text>
-          </g>`;
+          return `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.5"/>
+                  <text x="${p.x}" y="${p.y - 10}" text-anchor="${anchor}" font-size="11" font-weight="700" fill="var(--text)">${p.v}%</text>
+                  <text x="${p.x}" y="${H - 10}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-muted)">${p.lbl}</text>`;
         }).join('')}
       </svg>`,
     };
@@ -553,621 +517,1309 @@
 
   function donutCategorySvg() {
     const cats = ['Health', 'Mind', 'Growth'];
-    const colors = ['var(--accent-2)', '#818cf8', 'var(--accent)'];
+    const colors = [CAT_VARS.Health, CAT_VARS.Mind, CAT_VARS.Growth];
     const counts = cats.map((cat) => state.habits.filter((h) => h.category === cat).length);
-    const total = counts.reduce((a, b) => a + b, 0) || 1;
-    const size = 148, r = 52, cx = 74, cy = 74, circ = 2 * Math.PI * r;
-    let offset = 0;
+    const total = counts.reduce((a, b) => a + b, 0);
+    if (!total) return `<p class="muted">No habits yet. Add habits to see category balance.</p>`;
+    const size = 140, r = 50, cx = 70, cy = 70, circ = 2 * Math.PI * r;
+    let off = 0;
     const segs = counts.map((cnt, i) => {
       const dash = (cnt / total) * circ;
-      const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${colors[i]}" stroke-width="16" stroke-dasharray="${dash} ${circ}" stroke-dashoffset="${-offset}" stroke-linecap="butt"/>`;
-      offset += dash;
+      const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${colors[i]}" stroke-width="16" stroke-dasharray="${dash} ${circ}" stroke-dashoffset="${-off}"/>`;
+      off += dash;
       return seg;
     }).join('');
-    return `
-      <div class="donut-layout">
-        <div class="ring-box">
-          <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);">
-            <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--surface-soft)" stroke-width="16"/>
-            ${segs}
-          </svg>
-          <div class="ring-center"><span>${total}</span><span style="font-size:10.5px;font-weight:600;color:var(--text-muted);">habits</span></div>
-        </div>
-        <div class="donut-legend">
-          ${cats.map((cat, i) => `
-            <div>
-              <div class="dl-row"><span class="dl-left"><span class="dl-dot" style="background:${colors[i]};"></span>${cat}</span><strong class="tabular">${counts[i]} (${Math.round((counts[i] / total) * 100)}%)</strong></div>
-              <div class="goal-track" style="height:5px;margin-top:5px;"><div class="goal-fill" style="width:${Math.round((counts[i] / total) * 100)}%;background:${colors[i]};"></div></div>
-            </div>`).join('')}
-        </div>
-      </div>`;
+    return `<div class="donut-layout">
+      <div class="ring-box">
+        <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);" aria-hidden="true">
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--surface-soft)" stroke-width="16"/>${segs}
+        </svg>
+        <div class="ring-center"><span>${total}</span><span class="ring-sub">habits</span></div>
+      </div>
+      <div class="donut-legend">
+        ${cats.map((cat, i) => `<div><div class="dl-row"><span class="dl-left"><span class="dl-dot" style="background:${colors[i]};"></span>${cat}</span><strong class="tabular">${counts[i]} (${Math.round((counts[i] / total) * 100)}%)</strong></div></div>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  function moodTrendSvg() {
+    const days = Array.from({ length: 30 }, (_, i) => addDays(TODAY, i - 29));
+    const entries = days.map((d, i) => ({ d, i, v: state.moods[d] ? Number(state.moods[d].score) : null })).filter((x) => x.v !== null);
+    if (entries.length < 2) return `<p class="muted">Log your mood for 2+ days on Home to see your 30-day trend.</p>`;
+    const W = 520, H = 130, padL = 32, padR = 16, padT = 16, padB = 22;
+    const gW = W - padL - padR, gH = H - padT - padB;
+    const xy = entries.map((e) => [padL + (e.i / 29) * gW, padT + gH - ((e.v - 1) / 4) * gH, e.v]);
+    const path = xy.map(([x, y], idx) => `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    const grid = [1, 3, 5].map((lv) => {
+      const y = padT + gH - ((lv - 1) / 4) * gH;
+      return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 4"/><text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--text-soft)">${lv}</text>`;
+    }).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="30-day mood trend">${grid}<path d="${path}" fill="none" stroke="var(--cat-mind)" stroke-width="2.5" stroke-linecap="round"/>${xy.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="var(--surface)" stroke="var(--cat-mind)" stroke-width="2"/>`).join('')}</svg>`;
+  }
+
+  function sleepConsistencySvg() {
+    const days = Array.from({ length: 14 }, (_, i) => addDays(TODAY, i - 13));
+    const logged = days.map((d, i) => ({ d, i, s: state.sleep[d] })).filter((x) => x.s && x.s.bedtime && x.s.wakeTime);
+    if (!logged.length) return `<p class="muted">Log bedtime and wake time on Today to see your 14-day sleep consistency.</p>`;
+    const W = 520, H = 140, padL = 42, padR = 12, padT = 12, padB = 22;
+    const gW = W - padL - padR, gH = H - padT - padB;
+    const normBed = (m) => (m >= 18 * 60 ? m - 18 * 60 : m + 6 * 60); // 18:00 = 0, 12:00 next day = 1080
+    const maxSpan = 1080;
+    const bars = logged.map((x) => {
+      const b = normBed(timeToMinutes(x.s.bedtime) ?? 23 * 60);
+      const w = normBed(timeToMinutes(x.s.wakeTime) ?? 7 * 60);
+      const xPos = padL + (x.i / 13) * gW - 8;
+      const yTop = padT + (Math.min(b, maxSpan) / maxSpan) * gH;
+      const yBot = padT + (Math.min(Math.max(w, b + 60), maxSpan) / maxSpan) * gH;
+      return `<rect x="${xPos}" y="${yTop}" width="16" height="${Math.max(6, yBot - yTop)}" rx="4" fill="var(--cat-health)"/>`;
+    }).join('');
+    const labels = [0, 6, 12].map((hr) => {
+      const y = padT + ((hr * 60) / maxSpan) * gH;
+      const txt = hr === 0 ? '6PM' : hr === 6 ? '12AM' : '6AM';
+      return `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--text-soft)">${txt}</text><line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 4"/>`;
+    }).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="14-day sleep consistency">${labels}${bars}</svg>`;
   }
 
   function radarBalanceSvg() {
-    const cx = 100, cy = 102, maxR = 68, n = LIFE_AREAS.length;
-    const pt = (i, r) => {
-      const a = (i * 2 * Math.PI) / n - Math.PI / 2;
-      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-    };
-    const grids = [0.33, 0.66, 1].map((f) => `<polygon points="${LIFE_AREAS.map((_, i) => pt(i, maxR * f).join(',')).join(' ')}" fill="none" stroke="var(--border)" stroke-dasharray="${f === 1 ? '' : '3 4'}"/>`).join('');
-    const spokes = LIFE_AREAS.map((_, i) => { const [x, y] = pt(i, maxR); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="var(--border)"/>`; }).join('');
-    const vals = LIFE_AREAS.map((a, i) => pt(i, ((state.balance[a.key] || 60) / 100) * maxR));
-    const labels = LIFE_AREAS.map((a, i) => {
-      const [x, y] = pt(i, maxR + 22);
-      return `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text-muted)">${a.label}</text>`;
-    }).join('');
-    return `<svg viewBox="-38 -10 276 224" style="width:100%;max-width:280px;height:auto;margin:0 auto;display:block;" class="${settings.graphics.glow ? 'glow-on' : ''}">
-      ${grids}${spokes}
-      <polygon points="${vals.map((p) => p.join(',')).join(' ')}" fill="var(--accent-2)" fill-opacity="0.22" stroke="var(--accent-2)" stroke-width="2.5" class="svg-glow"/>
-      ${vals.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--surface)" stroke="${LIFE_AREAS[i].color}" stroke-width="2.4"/>`).join('')}
+    const cx = 100, cy = 102, maxR = 64, n = LIFE_AREAS.length;
+    const pt = (i, r) => { const a = (i * 2 * Math.PI) / n - Math.PI / 2; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+    const grids = [0.5, 1].map((f) => `<polygon points="${LIFE_AREAS.map((_, i) => pt(i, maxR * f).join(',')).join(' ')}" fill="none" stroke="var(--border)" stroke-dasharray="${f === 1 ? '' : '3 4'}"/>`).join('');
+    const vals = LIFE_AREAS.map((a, i) => pt(i, ((state.balance[a.key] || 50) / 100) * maxR));
+    const labels = LIFE_AREAS.map((a, i) => { const [x, y] = pt(i, maxR + 22); return `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-muted)">${a.label}</text>`; }).join('');
+    return `<svg viewBox="-38 -10 276 220" style="width:100%;max-width:268px;height:auto;margin:0 auto;display:block;">
+      ${grids}
+      <polygon points="${vals.map((p) => p.join(',')).join(' ')}" fill="var(--accent)" fill-opacity="0.20" stroke="var(--accent)" stroke-width="2.4"/>
+      ${vals.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" fill="var(--surface)" stroke="${LIFE_AREAS[i].color}" stroke-width="2.2"/>`).join('')}
       ${labels}
     </svg>`;
   }
 
-  // Draggable Bottom Sheet
-  const modalBackdrop = document.getElementById('modalBackdrop');
-  const modalCard = document.getElementById('modalCard');
+  /* ── 3-Step Onboarding Wizard ── */
+  const welcomeEl = document.getElementById('welcomeScreen');
+  const onboardCard = document.getElementById('onboardCard');
+  let obStep = 0;
+  let obData = { name: '', goals: ['health', 'stress', 'learning'], customGoal: '', pace: 5 };
 
-  function openModal(html, onMount) {
-    modalCard.style.transform = '';
-    modalCard.classList.remove('dragging');
-    modalCard.innerHTML = `<div class="sheet-drag-zone" id="sheetDragZone" aria-hidden="true"><div class="sheet-handle"></div></div>${html}`;
-    modalBackdrop.classList.remove('hidden');
-
-    const dz = modalCard.querySelector('#sheetDragZone');
-    if (dz) {
-      let startY = 0, dy = 0, active = false;
-      dz.addEventListener('pointerdown', (e) => { active = true; startY = e.clientY; dy = 0; modalCard.classList.add('dragging'); dz.setPointerCapture(e.pointerId); });
-      dz.addEventListener('pointermove', (e) => { if (!active) return; dy = Math.max(0, e.clientY - startY); modalCard.style.transform = `translateY(${dy}px)`; });
-      const finish = () => { if (!active) return; active = false; modalCard.classList.remove('dragging'); if (dy > 90) closeModal(); else modalCard.style.transform = ''; };
-      dz.addEventListener('pointerup', finish);
-      dz.addEventListener('pointercancel', finish);
-    }
-    if (onMount) onMount(modalCard);
-  }
-  function closeModal() { modalCard.style.transform = ''; modalBackdrop.classList.add('hidden'); modalCard.innerHTML = ''; }
-  modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) { e.preventDefault(); e.stopPropagation(); closeModal(); } });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modalBackdrop.classList.contains('hidden')) closeModal(); });
-
-  // Swipe Tasks
-  function bindSwipeTasks(container) {
-    container.querySelectorAll('[data-swipe-id]').forEach((row) => {
-      const id = row.dataset.swipeId;
-      let startX = 0, startY = 0, dx = 0, dragging = false, decided = false;
-      row.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; startX = e.clientX; startY = e.clientY; dx = 0; dragging = true; decided = false; });
-      row.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        const mx = e.clientX - startX, my = e.clientY - startY;
-        if (!decided) {
-          if (Math.abs(my) > Math.abs(mx) && Math.abs(my) > 8) { dragging = false; return; }
-          if (Math.abs(mx) > 10) { decided = true; row.classList.add('dragging'); }
-        }
-        if (decided) { dx = Math.max(-110, Math.min(110, mx)); row.style.transform = `translateX(${dx}px)`; }
-      });
-      const end = () => {
-        if (!dragging) return; dragging = false; row.classList.remove('dragging');
-        if (dx > 72) { const t = state.tasks.find((x) => x.id === id); if (t) { t.done = !t.done; saveState(); render(); showToast(t.done ? 'Task done' : 'Task reopened'); } }
-        else if (dx < -72) deleteTaskWithUndo(id);
-        else row.style.transform = '';
-      };
-      row.addEventListener('pointerup', end);
-      row.addEventListener('pointercancel', end);
+  function buildPersonalApp(ans) {
+    const nm = (ans.name || '').trim() || 'Friend';
+    const picked = ans.goals.length ? ans.goals : ['health', 'stress'];
+    const pace = Number(ans.pace) || 5;
+    const habitTemplates = {
+      stress:   [HABIT_LIBRARY[0], HABIT_LIBRARY[1]],
+      health:   [HABIT_LIBRARY[2], HABIT_LIBRARY[3], HABIT_LIBRARY[7]],
+      learning: [HABIT_LIBRARY[4], HABIT_LIBRARY[5]],
+      family:   [HABIT_LIBRARY[1]],
+      workshop: [HABIT_LIBRARY[6]],
+    };
+    const seen = new Set();
+    const chosen = [];
+    picked.forEach((id) => (habitTemplates[id] || []).forEach((h) => {
+      if (!seen.has(h.name) && chosen.length < pace) { seen.add(h.name); chosen.push(h); }
+    }));
+    HABIT_LIBRARY.forEach((h) => {
+      if (!seen.has(h.name) && chosen.length < pace) { seen.add(h.name); chosen.push(h); }
     });
+
+    const habits = chosen.map((h) => ({
+      id: `h_${uid()}`, ...h, log: {}, restDays: {}, freezesUsed: [],
+    }));
+    const goals = picked.map((id) => {
+      const p = GOAL_PRESETS.find((x) => x.id === id);
+      const linked = habits.filter((h) => (id === 'health' && h.category === 'Health') || (id === 'stress' && h.category === 'Mind') || (id === 'learning' && h.category === 'Growth')).map((h) => h.id);
+      return {
+        id: `g_${uid()}`,
+        title: p ? p.label : id,
+        current: 0,
+        target: id === 'learning' ? 200 : 30,
+        unit: id === 'learning' ? 'pages' : 'days',
+        category: id === 'health' ? 'Health' : id === 'stress' || id === 'family' ? 'Mind' : 'Growth',
+        deadline: '2027-12-31',
+        milestones: [
+          { q: 'Q1', text: 'Build routine', done: false },
+          { q: 'Q2', text: 'Stay steady', done: false },
+          { q: 'Q3', text: 'Push forward', done: false },
+          { q: 'Q4', text: 'Review & celebrate', done: false },
+        ],
+        linkedHabitIds: linked,
+        archived: false,
+      };
+    });
+    if ((ans.customGoal || '').trim()) {
+      goals.push({
+        id: `g_${uid()}`, title: ans.customGoal.trim(), current: 0, target: 30, unit: 'steps',
+        category: 'Growth', deadline: '2027-12-31',
+        milestones: [
+          { q: 'Q1', text: 'Start', done: false }, { q: 'Q2', text: 'Progress', done: false },
+          { q: 'Q3', text: 'Momentum', done: false }, { q: 'Q4', text: 'Complete', done: false },
+        ],
+        linkedHabitIds: [], archived: false,
+      });
+    }
+
+    const base = defaultState();
+    return {
+      ...base,
+      userName: nm,
+      habits,
+      goals,
+      tasks: [
+        { id: uid(), date: TODAY, text: habits[0] ? habits[0].name : 'Start with a 5-minute stress reset', slot: 'morning', tag: 'habit', done: false },
+        { id: uid(), date: TODAY, text: 'Review workshop planning checklist', slot: 'afternoon', tag: 'workshop', phaseId: 'ph_plan', dueDate: TODAY, done: false },
+      ],
+    };
   }
 
-  function deleteTaskWithUndo(id) {
-    const idx = state.tasks.findIndex((x) => x.id === id);
-    if (idx === -1) return;
-    const removed = state.tasks.splice(idx, 1)[0];
-    saveState(); render();
-    showToast('Task removed', () => { state.tasks.splice(idx, 0, removed); saveState(); render(); });
+  function renderOnboarding() {
+    const total = 3;
+    const prog = `<div class="ob-top"><button type="button" class="icon-btn" id="obBack" aria-label="Back" ${obStep === 0 ? 'style="visibility:hidden;"' : ''}>←</button><div class="ob-prog-track"><div class="ob-prog-fill" style="width:${((obStep + 1) / total) * 100}%;"></div></div><span class="eyebrow">${obStep + 1}/${total}</span></div>`;
+    let body = '';
+    if (obStep === 0) {
+      body = `${prog}<h1 style="margin:0;font-size:24px;font-weight:800;">Welcome to Dayflow</h1><p class="muted">A calm space for your 2027 goals, habits, family time, and workshop.</p>
+        <div><label class="field-label" for="obName">What should we call you?</label><input id="obName" class="input-base" type="text" value="${esc(obData.name)}" placeholder="Your name"/></div>
+        <button type="button" class="btn-primary" id="obNext" style="width:100%;">Continue</button>`;
+    } else if (obStep === 1) {
+      body = `${prog}<h2 style="margin:0;font-size:20px;font-weight:800;">Your 2027 goals</h2><p class="muted">Select all that matter to you, or add a custom goal.</p>
+        <div class="ob-grid-2">${GOAL_PRESETS.map((g) => `<button type="button" class="ob-choice ${obData.goals.includes(g.id) ? 'active' : ''}" data-og="${g.id}"><span>${g.icon}</span><strong>${esc(g.label)}</strong></button>`).join('')}</div>
+        <div><label class="field-label" for="obCustom">Custom goal (optional)</label><input id="obCustom" class="input-base" type="text" value="${esc(obData.customGoal)}" placeholder="Add your own goal"/></div>
+        <button type="button" class="btn-primary" id="obNext" style="width:100%;">Continue</button>`;
+    } else {
+      body = `${prog}<h2 style="margin:0;font-size:20px;font-weight:800;">Daily habit pace</h2><p class="muted">Choose a steady number you can keep up every week.</p>
+        <div class="ob-grid-3">${[[3,'Light','3/day'],[5,'Steady','5/day'],[7,'Full','7/day']].map(([n, l, sub]) => `<button type="button" class="ob-choice ${obData.pace === n ? 'active' : ''}" data-op="${n}"><strong>${l}</strong><span class="muted">${sub}</span></button>`).join('')}</div>
+        <button type="button" class="btn-primary" id="obFinish" style="width:100%;">Start Dayflow</button>`;
+    }
+    onboardCard.innerHTML = body;
+    const back = onboardCard.querySelector('#obBack');
+    if (back) back.onclick = () => { obStep = Math.max(0, obStep - 1); renderOnboarding(); };
+    const next = onboardCard.querySelector('#obNext');
+    if (next) next.onclick = () => {
+      if (obStep === 0) obData.name = onboardCard.querySelector('#obName').value.trim();
+      if (obStep === 1) obData.customGoal = onboardCard.querySelector('#obCustom').value.trim();
+      obStep++; renderOnboarding();
+    };
+    onboardCard.querySelectorAll('[data-og]').forEach((b) => {
+      b.onclick = () => {
+        obData.customGoal = onboardCard.querySelector('#obCustom')?.value || '';
+        const id = b.dataset.og;
+        obData.goals = obData.goals.includes(id) ? obData.goals.filter((x) => x !== id) : [...obData.goals, id];
+        if (!obData.goals.length) obData.goals = [id];
+        renderOnboarding();
+      };
+    });
+    onboardCard.querySelectorAll('[data-op]').forEach((b) => { b.onclick = () => { obData.pace = Number(b.dataset.op); renderOnboarding(); }; });
+    const fin = onboardCard.querySelector('#obFinish');
+    if (fin) fin.onclick = () => {
+      state = buildPersonalApp(obData);
+      selectedDate = TODAY; activeTab = 'home';
+      saveState();
+      try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) {}
+      welcomeEl.classList.add('hidden');
+      render();
+      showToast(`Welcome, ${state.userName}`);
+    };
   }
 
-  let lastTab = null;
-  function render(animate = false) {
-    const tabChanged = lastTab !== activeTab;
+  function showWelcome() {
+    obStep = 0;
+    obData.name = state.userName === 'Friend' ? '' : state.userName;
+    welcomeEl.classList.remove('hidden');
+    renderOnboarding();
+  }
+
+  /* ── Router ── */
+  function render() {
     const prevY = window.scrollY;
-    lastTab = activeTab;
-    document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === activeTab ? 'true' : 'false'));
-    const viewTag = document.getElementById('topViewTag');
-    if (viewTag) viewTag.textContent = TAB_TITLES[activeTab] || 'Dashboard';
-    const sp = document.getElementById('topStreakPill');
-    if (sp) sp.textContent = `🔥 ${overallStreak()}d`;
+    const navTab = activeTab === 'insights' ? 'home' : activeTab;
+    document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === navTab ? 'true' : 'false'));
+    const vt = document.getElementById('topViewTag'); if (vt) vt.textContent = TAB_TITLES[activeTab] || 'Home';
+    const xp = document.getElementById('topXpPill'); if (xp) xp.textContent = `${state.xp || 0} XP`;
+    const sp = document.getElementById('topStreakPill'); if (sp) sp.textContent = `${overallStreak()}d`;
 
     const main = document.getElementById('mainContent');
-    const doStagger = animate || tabChanged;
-    if (activeTab === 'dashboard') renderDashboard(main, doStagger);
-    else if (activeTab === 'habits') renderHabits(main, doStagger);
-    else if (activeTab === 'today') renderToday(main, doStagger);
-    else if (activeTab === 'calendar') renderCalendar(main, doStagger);
-    else renderSettings(main, doStagger);
+    if (activeTab === 'home') renderHome(main);
+    else if (activeTab === 'insights') renderInsights(main);
+    else if (activeTab === 'habits') renderHabits(main);
+    else if (activeTab === 'today') renderToday(main);
+    else if (activeTab === 'plan') renderPlan(main);
+    else renderSettings(main);
 
-    try { window.scrollTo({ top: tabChanged ? 0 : prevY, behavior: 'instant' }); }
-    catch (e) { window.scrollTo(0, tabChanged ? 0 : prevY); }
+    try { window.scrollTo({ top: render._lastTab === activeTab ? prevY : 0, behavior: 'instant' }); } catch (e) {}
+    render._lastTab = activeTab;
+    ensureTimerLoop();
   }
 
-  // 1. DASHBOARD (HOME PAGE!)
-  function renderDashboard(c, stg) {
-    const s = (i) => (stg ? `stagger" style="--i:${i}` : '');
+  /* ── 1. HOME (Calm) ── */
+  function findNextUp() {
+    const h = state.habits.find((x) => isHabitScheduled(x, TODAY) && !(x.log && x.log[TODAY]) && !(x.restDays && x.restDays[TODAY]));
+    if (h) return { type: 'habit', id: h.id, label: 'Next Habit', title: h.name, sub: h.sub || h.category };
+    const t = state.tasks.find((x) => x.date === TODAY && !x.done);
+    if (t) return { type: 'task', id: t.id, label: 'Next Task', title: t.text, sub: t.slot || 'Today' };
+    const b = blocksForDate(TODAY).find((x) => !x.done);
+    if (b) return { type: 'block', id: b.id, label: 'Next Block', title: b.title, sub: fmtRange(b.start, b.duration) };
+    return null;
+  }
+
+  function renderHome(c) {
+    const scheduled = state.habits.filter((h) => isHabitScheduled(h, TODAY) && !(h.restDays && h.restDays[TODAY]));
+    const doneH = scheduled.filter((h) => h.log && h.log[TODAY]).length;
+    const totalH = scheduled.length;
+    const pct = totalH ? Math.round((doneH / totalH) * 100) : 0;
+    const next = findNextUp();
+    const moodToday = state.moods[TODAY] || { score: 0, note: '' };
+    const wsDays = daysUntil(state.workshop.openingDate);
+    const isSunday = new Date().getDay() === 0;
+    const isMonthEnd = isLastDayOfMonth(TODAY);
+    const reviewNeeded = (isSunday || isMonthEnd) && !state.reviews.some((r) => r.date === TODAY);
+
+    c.innerHTML = `
+      <section class="next-up-card">
+        <div class="next-up-top">
+          <div>
+            <p class="eyebrow">${esc(greeting())}, ${esc(state.userName)}</p>
+            <h1 class="next-up-title">${next ? esc(next.title) : 'All caught up for today'}</h1>
+            <p class="muted">${next ? `${esc(next.label)} · ${esc(next.sub)}` : 'Enjoy calm space or plan tomorrow.'}</p>
+          </div>
+          ${next ? `<button type="button" id="markNextBtn" class="btn-primary">Mark done</button>` : `<button type="button" id="goTodayEmptyBtn" class="btn-soft">Open Today</button>`}
+        </div>
+      </section>
+
+      ${reviewNeeded ? `
+        <section class="bento-card card-pad">
+          <div class="section-head">
+            <div><p class="eyebrow">${isMonthEnd ? 'Monthly Review' : 'Sunday Weekly Review'}</p><h3>Take 3 minutes to reflect</h3></div>
+            <button type="button" id="openReviewBtn" class="btn-primary">Start review</button>
+          </div>
+        </section>` : ''}
+
+      <section class="bento-card card-pad">
+        <div class="home-ring-row">
+          <div class="stack-sm">
+            <p class="eyebrow">Today's progress</p>
+            <h2 style="margin:0;">${totalH ? `${doneH} of ${totalH} habits` : 'No habits yet'}</h2>
+            <p class="muted">${fmtDateLong(TODAY)}</p>
+            <div class="btn-group">
+              <button type="button" id="seeInsightsBtn" class="btn-soft">See insights</button>
+              ${!state.habits.length ? `<button type="button" id="addFirstHBtn" class="btn-primary">Add your first habit</button>` : ''}
+            </div>
+          </div>
+          <div class="ring-box">
+            ${ringSvg(pct, 92, 'var(--accent)', 8)}
+            <div class="ring-center tabular"><span>${pct}%</span><span class="ring-sub">done</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bento-card card-pad">
+        <div class="section-head">
+          <div><p class="eyebrow">Mood &amp; Stress Check-in</p><h3>How are you feeling today?</h3></div>
+          ${moodToday.score ? `<span class="cat-pill">${MOOD_META[moodToday.score - 1].label} (${moodToday.score}/5)</span>` : ''}
+        </div>
+        <div class="mood-row">
+          ${MOOD_META.map((m) => `<button type="button" class="mood-btn ${moodToday.score === m.val ? 'active' : ''}" data-mood="${m.val}" aria-label="${m.label} (${m.val} of 5)"><span class="mood-face" aria-hidden="true">${m.face}</span><span>${m.label}</span></button>`).join('')}
+        </div>
+        <div class="btn-group" style="flex-wrap:nowrap;">
+          <input id="moodNoteInp" class="input-base" type="text" placeholder="Optional one-line note..." value="${esc(moodToday.note || '')}"/>
+          <button type="button" id="saveMoodNoteBtn" class="btn-soft">Save</button>
+        </div>
+      </section>
+
+      <button type="button" class="ticket-card" id="openWorkshopCard">
+        <div>
+          <p class="eyebrow">Workshop Countdown</p>
+          <h3 style="margin:2px 0 0;">${esc(state.workshop.title)}</h3>
+          <p class="muted">Opening ${fmtDateNice(state.workshop.openingDate)} ${fromKey(state.workshop.openingDate).getFullYear()}</p>
+        </div>
+        <div class="digit-group"><span class="digit-box tabular">${wsDays}</span><span class="digit-unit">days</span></div>
+      </button>
+    `;
+
+    const mn = c.querySelector('#markNextBtn');
+    if (mn && next) mn.onclick = () => {
+      if (next.type === 'habit') toggleHabit(next.id, TODAY, false);
+      else if (next.type === 'task') { const t = state.tasks.find((x) => x.id === next.id); if (t) { t.done = true; saveState(); render(); showToast('Task done'); } }
+      else { const b = state.blocks.find((x) => x.id === next.id); if (b) { b.done = true; saveState(); render(); showToast('Block done'); } }
+    };
+    const gt = c.querySelector('#goTodayEmptyBtn'); if (gt) gt.onclick = () => { activeTab = 'today'; render(); };
+    const rv = c.querySelector('#openReviewBtn'); if (rv) rv.onclick = () => openReviewModal(isMonthEnd ? 'monthly' : 'weekly');
+    c.querySelector('#seeInsightsBtn').onclick = () => { activeTab = 'insights'; render(); };
+    const af = c.querySelector('#addFirstHBtn'); if (af) af.onclick = openHabitModal;
+    c.querySelector('#openWorkshopCard').onclick = () => { planView = 'workshop'; activeTab = 'plan'; render(); };
+
+    c.querySelectorAll('[data-mood]').forEach((b) => {
+      b.onclick = () => {
+        const note = c.querySelector('#moodNoteInp')?.value.trim() || '';
+        state.moods[TODAY] = { score: Number(b.dataset.mood), note };
+        saveState(); render(); showToast('Mood saved');
+      };
+    });
+    c.querySelector('#saveMoodNoteBtn').onclick = () => {
+      const note = c.querySelector('#moodNoteInp').value.trim();
+      const score = (state.moods[TODAY] && state.moods[TODAY].score) || 3;
+      state.moods[TODAY] = { score, note };
+      saveState(); showToast('Note saved');
+    };
+  }
+
+  /* ── 2. INSIGHTS (All Detailed Analytics) ── */
+  function moodHabitCorrelation() {
+    const entries = Object.entries(state.moods).filter(([, m]) => m && m.score);
+    if (entries.length < 2) return '';
+    const best = entries.filter(([, m]) => m.score >= 4).map(([d]) => d);
+    const worst = entries.filter(([, m]) => m.score <= 2).map(([d]) => d);
+    const topIn = (dates) => {
+      if (!dates.length || !state.habits.length) return 'none logged yet';
+      let bestH = null, bestC = 0;
+      state.habits.forEach((h) => { const cnt = dates.filter((d) => h.log && h.log[d]).length; if (cnt > bestC) { bestC = cnt; bestH = h.name; } });
+      return bestH ? `${bestH} (${bestC}d)` : 'none logged';
+    };
+    return `<p class="muted" style="margin-top:8px;">Best mood days: <strong>${esc(topIn(best))}</strong> · Lowest mood days: <strong>${esc(topIn(worst))}</strong></p>`;
+  }
+
+  function renderInsights(c) {
     const totalH = state.habits.length || 1;
-    const doneH = state.habits.filter((h) => h.log[TODAY]).length;
-    const dailyPct = Math.round((doneH / totalH) * 100);
+    const doneH = state.habits.filter((h) => h.log && h.log[TODAY]).length;
+    const dailyPct = state.habits.length ? Math.round((doneH / totalH) * 100) : 0;
     const week = Array.from({ length: 7 }, (_, i) => addDays(TODAY, i - 6));
-    const weekLabels = week.map((d) => fromKey(d).toLocaleDateString(undefined, { weekday: 'short' }));
-    const weekCounts = week.map((d) => state.habits.filter((h) => h.log[d]).length);
-    const weekVals = weekCounts.map((cnt) => Math.round((cnt / totalH) * 100));
-    const weeklyAvg = Math.round(weekVals.reduce((a, b) => a + b, 0) / 7);
+    const wLabels = week.map((d) => fromKey(d).toLocaleDateString(undefined, { weekday: 'short' }));
+    const wCounts = week.map((d) => state.habits.filter((h) => h.log && h.log[d]).length);
+    const wVals = wCounts.map((cnt) => state.habits.length ? Math.round((cnt / totalH) * 100) : 0);
+    const weeklyAvg = Math.round(wVals.reduce((a, b) => a + b, 0) / 7);
     const last30 = Array.from({ length: 30 }, (_, i) => addDays(TODAY, i - 29));
-    const consistencyPct = Math.round((last30.reduce((a, d) => a + state.habits.filter((h) => h.log[d]).length, 0) / (30 * totalH)) * 100);
+    const cons30 = state.habits.length ? Math.round((last30.reduce((a, d) => a + state.habits.filter((h) => h.log && h.log[d]).length, 0) / (30 * totalH)) * 100) : 0;
     const streak = overallStreak();
     const milestones = [7, 14, 30, 60, 100];
     const nextMs = milestones.find((m) => m > streak) || 100;
-    const msPct = Math.min(100, Math.round((streak / nextMs) * 100));
-    const avgEnergy = Math.round(state.energy.reduce((a, b) => a + b, 0) / state.energy.length);
-    const weeksCols = window.innerWidth >= 700 ? 28 : 16;
+    const chart = weeklyCurveSvg(wVals, wLabels, wCounts);
+    const weeksCols = window.innerWidth >= 700 ? 24 : 14;
     const hmDays = weeksCols * 7;
-    const chart = smoothAreaChartSvg(weekVals, weekLabels, weekCounts);
 
     c.innerHTML = `
-      <section class="home-hero ${s(0)}">
-        <div style="min-width:0;">
-          <p class="eyebrow" style="color:var(--accent-2);">${fmtDateNice(TODAY)}</p>
-          <h1 class="hero-greeting" id="editNameBtn">${greeting()}, ${esc(state.userName)}</h1>
-          <span class="hero-quote">"${esc(state.visionQuote)}"</span>
-          <div class="hero-cta-row">
-            <button type="button" id="goHabitsBtn" class="btn-primary">Habits (${doneH}/${totalH})</button>
-            <button type="button" id="goTodayBtn" class="btn-soft">Today Focus</button>
-            <button type="button" id="replayWelcomeBtn" class="btn-soft">Welcome</button>
-          </div>
-        </div>
-        <div class="hero-ring-wrap">
-          ${ringSvg(dailyPct, 106, 'var(--accent)', 9)}
-          <div class="hero-ring-center">
-            <span class="hero-pct tabular">${dailyPct}%</span>
-            <span class="hero-pct-sub">TODAY</span>
-          </div>
+      <div class="section-head">
+        <div><p class="eyebrow">Analytics</p><h1>Insights</h1></div>
+        <button type="button" id="backHomeBtn" class="btn-soft">← Home</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-tile"><span class="eyebrow">Daily</span><span class="kpi-val tabular">${dailyPct}%</span><span class="muted">${doneH}/${state.habits.length} done</span></div>
+        <div class="kpi-tile"><span class="eyebrow">7-Day Avg</span><span class="kpi-val tabular">${weeklyAvg}%</span><span class="muted">Weekly rate</span></div>
+        <div class="kpi-tile"><span class="eyebrow">30-Day</span><span class="kpi-val tabular">${cons30}%</span><span class="muted">Consistency</span></div>
+        <div class="kpi-tile"><span class="eyebrow">Streak</span><span class="kpi-val tabular">${streak}d</span><span class="muted">Goal: ${nextMs}d</span></div>
+      </div>
+
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Weekly Completion Curve</h3><span class="scrub-readout tabular" id="scrubReadout">${wLabels[6]} · ${wVals[6]}% (${wCounts[6]}/${state.habits.length})</span></div>
+        ${chart.svg}
+      </section>
+
+      <div class="bento-2">
+        <section class="bento-card card-pad"><h3>Habit Categories</h3>${donutCategorySvg()}</section>
+        <section class="bento-card card-pad"><h3>5 Core Pillars</h3>${radarBalanceSvg()}</section>
+      </div>
+
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>30-Day Mood Trend</h3><span class="muted">1 (Low) – 5 (Calm)</span></div>
+        ${moodTrendSvg()}
+        ${moodHabitCorrelation()}
+      </section>
+
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>14-Day Sleep Consistency</h3><button type="button" id="logSleepBtn" class="btn-soft">Log sleep</button></div>
+        ${sleepConsistencySvg()}
+      </section>
+
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Energy (Tap a day to edit 1–5)</h3><span class="muted">Mon – Sun</span></div>
+        <div class="energy-bars">
+          ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((lbl, i) => `
+            <button type="button" class="energy-col" data-eidx="${i}" aria-label="Energy on ${lbl}: ${state.energy[i]} of 5">
+              <span class="e-track"><span class="e-fill" style="height:${(state.energy[i] / 5) * 100}%;"></span></span>
+              <span class="e-label">${lbl} · ${state.energy[i]}</span>
+            </button>`).join('')}
         </div>
       </section>
 
-      <div class="kpi-grid ${s(1)}">
-        <div class="kpi-tile">
-          <div class="kpi-top-row">
-            <span class="stat-tile-lbl">Daily Bloom</span>
-            <span class="kpi-icon" style="background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);">${ICONS.pulse}</span>
-          </div>
-          <span class="kpi-val tabular">${dailyPct}%</span>
-          <span class="stat-tile-sub">${doneH} of ${totalH} habits done</span>
-          ${sparklineSvg(weekVals, 'var(--accent)')}
-        </div>
-        <div class="kpi-tile">
-          <div class="kpi-top-row">
-            <span class="stat-tile-lbl">Weekly Rate</span>
-            <span class="kpi-icon" style="background:color-mix(in srgb,var(--accent-2) 18%,transparent);color:var(--accent-2);">${ICONS.target}</span>
-          </div>
-          <span class="kpi-val tabular">${weeklyAvg}%</span>
-          <span class="stat-tile-sub">7-day momentum</span>
-          <div class="kpi-bar"><span style="width:${weeklyAvg}%;background:var(--accent-2);"></span></div>
-        </div>
-        <div class="kpi-tile">
-          <div class="kpi-top-row">
-            <span class="stat-tile-lbl">30-Day Score</span>
-            <span class="kpi-icon" style="background:rgba(56,189,248,0.18);color:#38bdf8;">${ICONS.bolt}</span>
-          </div>
-          <span class="kpi-val tabular">${consistencyPct}%</span>
-          <span class="stat-tile-sub">XP: ${state.xp} earned</span>
-          <div class="kpi-bar"><span style="width:${consistencyPct}%;background:#38bdf8;"></span></div>
-        </div>
-        <div class="kpi-tile">
-          <div class="kpi-top-row">
-            <span class="stat-tile-lbl">Streak Goal</span>
-            <span class="kpi-icon" style="background:rgba(129,140,248,0.20);color:#818cf8;">${ICONS.flame}</span>
-          </div>
-          <span class="kpi-val tabular">${streak}d</span>
-          <span class="stat-tile-sub">Next badge: ${nextMs}d</span>
-          <div class="kpi-bar"><span style="width:${msPct}%;background:#818cf8;"></span></div>
-        </div>
-      </div>
-
-      <section class="bento-card card-pad ${s(2)}">
-        <div class="section-head">
-          <div class="title-with-icon">
-            <span class="chart-head-icon">${ICONS.pulse}</span>
-            <div><p class="eyebrow">Tap or drag to scrub</p><h2>Weekly Completion Curve</h2></div>
-          </div>
-          <span class="scrub-readout tabular" id="scrubReadout">${weekLabels[6]} · ${weekVals[6]}% (${weekCounts[6]}/${totalH})</span>
-        </div>
-        <div class="chart-wrap">${chart.svg}</div>
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Streak Milestone</h3><span class="muted tabular">${streak} / ${nextMs} days</span></div>
+        <div class="goal-track"><div class="goal-fill" style="width:${Math.min(100, Math.round((streak / nextMs) * 100))}%;"></div></div>
       </section>
 
-      <div class="bento-2 ${s(3)}">
-        <section class="bento-card card-pad">
-          <div class="section-head"><div class="title-with-icon"><span class="chart-head-icon" style="color:var(--accent-2);background:color-mix(in srgb,var(--accent-2) 16%,transparent);">${ICONS.pie}</span><div><p class="eyebrow">Breakdown</p><h3>Habit Categories</h3></div></div></div>
-          ${donutCategorySvg()}
-        </section>
-        <section class="bento-card card-pad">
-          <div class="section-head"><div class="title-with-icon"><span class="chart-head-icon" style="color:#818cf8;background:rgba(129,140,248,0.18);">${ICONS.radar}</span><div><p class="eyebrow">Balance Radar</p><h3>5 Core Pillars</h3></div></div></div>
-          ${radarBalanceSvg()}
-        </section>
-      </div>
+      <section class="bento-card card-pad">
+        <h3>Consistency Heatmap (${weeksCols} weeks)</h3>
+        <div class="heatmap-scroll"><div class="heatmap-matrix">${Array.from({ length: hmDays }, (_, i) => {
+          const d = addDays(TODAY, i - (hmDays - 1));
+          const cnt = state.habits.filter((h) => h.log && h.log[d]).length;
+          const r = state.habits.length ? cnt / state.habits.length : 0;
+          const lv = r === 0 ? 0 : r < 0.34 ? 1 : r < 0.67 ? 2 : r < 1 ? 3 : 4;
+          return `<span class="hm-sq lvl-${lv}" title="${d}: ${cnt}/${state.habits.length}"></span>`;
+        }).join('')}</div></div>
+      </section>
 
-      <div class="bento-2 ${s(4)}">
-        <section class="bento-card card-pad">
-          <div class="section-head">
-            <div class="title-with-icon"><span class="chart-head-icon">${ICONS.bolt}</span><div><p class="eyebrow">Energy · Tap a day</p><h2 class="tabular">${avgEnergy}%</h2></div></div>
-            <span class="muted">Weekly avg</span>
-          </div>
-          <div class="energy-bars">${['M','T','W','T','F','S','S'].map((lbl, i) => `<button type="button" class="e-col" data-eidx="${i}" title="${state.energy[i]}% energy"><span class="e-track"><span class="e-fill" style="height:${state.energy[i]}%;"></span></span><span class="e-label">${lbl}</span></button>`).join('')}</div>
-        </section>
-        <section class="bento-card card-pad" style="justify-content:center;">
-          <div class="title-with-icon">
-            <span class="chart-head-icon" style="color:#f59e0b;background:rgba(245,158,11,0.18);">${ICONS.trophy}</span>
-            <div><p class="eyebrow">Streak Milestone</p><h2 class="tabular">${streak} / ${nextMs} days</h2></div>
-          </div>
-          <p class="muted">${nextMs - streak} days until your next milestone badge.</p>
-          <div class="milestone-track"><div class="milestone-fill" style="width:${msPct}%;"></div></div>
-          <div class="milestone-stops">${milestones.map((m) => `<span style="${streak >= m ? 'color:var(--accent-2);font-weight:700;' : ''}">${m}d</span>`).join('')}</div>
-        </section>
-      </div>
-
-      <section class="bento-card card-pad ${s(5)}">
-        <div class="section-head">
-          <div class="title-with-icon"><span class="chart-head-icon" style="color:var(--accent-2);background:color-mix(in srgb,var(--accent-2) 16%,transparent);">${ICONS.grid}</span><div><p class="eyebrow">Activity Graph</p><h2>Consistency Matrix · ${weeksCols} weeks</h2></div></div>
-        </div>
-        <div class="heatmap-scroll"><div class="heatmap-matrix">${Array.from({ length: hmDays }, (_, i) => { const d = addDays(TODAY, i - (hmDays - 1)), cnt = state.habits.filter((h) => h.log[d]).length, r = cnt / totalH; return `<span class="hm-sq lvl-${r === 0 ? 0 : r < 0.34 ? 1 : r < 0.67 ? 2 : r < 1 ? 3 : 4}" title="${d}: ${cnt}/${totalH}"></span>`; }).join('')}</div></div>
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Weekly &amp; Monthly Reviews</h3><button type="button" id="newRevBtn" class="btn-soft">Write review</button></div>
+        ${state.reviews.length ? state.reviews.slice().reverse().map((r) => `
+          <div class="goal-card">
+            <div class="goal-top"><strong>${esc(r.type === 'monthly' ? 'Monthly' : 'Weekly')} · ${fmtDateNice(r.date)}</strong></div>
+            ${r.wins ? `<p class="body-text"><strong>Wins:</strong> ${esc(r.wins)}</p>` : ''}
+            ${r.drained ? `<p class="muted"><strong>Drained:</strong> ${esc(r.drained)}</p>` : ''}
+            ${r.restored ? `<p class="muted"><strong>Restored:</strong> ${esc(r.restored)}</p>` : ''}
+            ${r.priorities ? `<p class="body-text"><strong>Top 3:</strong> ${esc(r.priorities)}</p>` : ''}
+          </div>`).join('') : `<p class="muted">No reviews saved yet. Prompt appears every Sunday and month-end.</p>`}
       </section>
     `;
 
-    c.querySelector('#goHabitsBtn').onclick = () => { activeTab = 'habits'; render(true); };
-    c.querySelector('#goTodayBtn').onclick = () => { activeTab = 'today'; render(true); };
-    c.querySelector('#replayWelcomeBtn').onclick = showWelcome;
-    c.querySelector('#editNameBtn').onclick = openNameModal;
+    c.querySelector('#backHomeBtn').onclick = () => { activeTab = 'home'; render(); };
+    c.querySelector('#logSleepBtn').onclick = openSleepModal;
+    c.querySelector('#newRevBtn').onclick = () => openReviewModal('weekly');
+    c.querySelectorAll('[data-eidx]').forEach((b) => { b.onclick = () => openEnergyModal(Number(b.dataset.eidx)); });
 
     const svg = c.querySelector('#trendSvg'), readout = c.querySelector('#scrubReadout'), guide = c.querySelector('#scrubGuide'), dot = c.querySelector('#scrubDot');
     if (svg && readout && guide && dot) {
-      const selectAtClientX = (clientX) => {
+      const pick = (clientX) => {
         const rect = svg.getBoundingClientRect();
         const xSvg = ((clientX - rect.left) / rect.width) * chart.W;
-        let best = chart.pts[0], bestDist = Infinity;
-        for (const p of chart.pts) { const d = Math.abs(p.x - xSvg); if (d < bestDist) { bestDist = d; best = p; } }
+        let best = chart.pts[0], bd = Infinity;
+        for (const p of chart.pts) { const d = Math.abs(p.x - xSvg); if (d < bd) { bd = d; best = p; } }
         guide.setAttribute('x1', best.x); guide.setAttribute('x2', best.x);
         dot.setAttribute('cx', best.x); dot.setAttribute('cy', best.y);
-        readout.textContent = `${best.lbl} · ${best.v}% (${best.cnt}/${totalH})`;
+        readout.textContent = `${best.lbl} · ${best.v}% (${best.cnt}/${state.habits.length})`;
       };
-      let scrubbing = false;
-      svg.addEventListener('pointerdown', (e) => { scrubbing = true; selectAtClientX(e.clientX); });
-      svg.addEventListener('pointermove', (e) => { if (scrubbing) selectAtClientX(e.clientX); });
-      svg.addEventListener('pointerup', () => { scrubbing = false; });
-      svg.addEventListener('pointercancel', () => { scrubbing = false; });
+      let dragging = false;
+      svg.addEventListener('pointerdown', (e) => { dragging = true; pick(e.clientX); });
+      svg.addEventListener('pointermove', (e) => { if (dragging) pick(e.clientX); });
+      svg.addEventListener('pointerup', () => { dragging = false; });
+      svg.addEventListener('pointercancel', () => { dragging = false; });
     }
-    c.querySelectorAll('[data-eidx]').forEach((btn) => {
-      btn.onclick = () => { const i = Number(btn.dataset.eidx); state.energy[i] = state.energy[i] >= 95 ? 40 : Math.min(100, state.energy[i] + 15); saveState(); render(); };
-    });
   }
 
-  // 2. HABITS & GOALS
-  function renderHabits(c, stg) {
-    const s = (i) => (stg ? `stagger" style="--i:${i}` : '');
-    const doneH = state.habits.filter((h) => h.log[TODAY]).length;
-    const totalH = state.habits.length;
+  /* ── 3. HABITS & GOALS ── */
+  function renderHabits(c) {
     const vis = state.habitCat === 'All' ? state.habits : state.habits.filter((h) => h.category === state.habitCat);
-    const cdDays = String(daysUntil(state.countdown.date)).padStart(2, '0');
+    const activeGoals = state.goals.filter((g) => !g.archived);
+    const archivedGoals = state.goals.filter((g) => g.archived);
 
     c.innerHTML = `
-      <div class="stat-strip ${s(0)}">
-        <div class="stat-tile"><span class="stat-tile-lbl">Done Today</span><span class="stat-tile-val tabular">${doneH}/${totalH}</span><span class="stat-tile-sub">Habits checked</span></div>
-        <div class="stat-tile"><span class="stat-tile-lbl">Streak</span><span class="stat-tile-val tabular">🔥 ${overallStreak()}d</span><span class="stat-tile-sub">Keep going</span></div>
-        <button type="button" id="topCdBtn" class="stat-tile"><span class="stat-tile-lbl">Countdown</span><span class="stat-tile-val tabular">${cdDays}d</span><span class="stat-tile-sub">${esc(state.countdown.title)}</span></button>
-      </div>
-
-      <section class="bento-card card-pad ${s(1)}">
+      <section class="bento-card card-pad">
         <div class="section-head">
-          <div class="title-with-icon"><span class="chart-head-icon" style="color:var(--accent-2);background:color-mix(in srgb,var(--accent-2) 16%,transparent);">${ICONS.spark}</span><div><p class="eyebrow">Daily Rituals</p><h2>Habits</h2></div></div>
+          <div><p class="eyebrow">Daily Rituals</p><h2>Habits</h2></div>
           <div class="btn-group">
-            <button type="button" id="ideasBtn" class="btn-soft">💡 Ideas</button>
-            <button type="button" id="addHabitBtn" class="btn-primary">+ New</button>
+            <button type="button" id="ideasBtn" class="btn-soft">Library</button>
+            <button type="button" id="addHabitBtn" class="btn-primary">+ Habit</button>
           </div>
         </div>
         <div class="seg-bar">
           ${['All', 'Health', 'Mind', 'Growth'].map((cat) => `<button type="button" class="seg-btn ${state.habitCat === cat ? 'active' : ''}" data-hcat="${cat}">${cat}</button>`).join('')}
         </div>
-        <div class="habits-bento">
-          ${vis.map((h) => {
-            const done = !!h.log[TODAY], st = computeStreak(h), hc = CAT_COLORS[h.category] || 'var(--accent-2)';
-            return `<button type="button" class="habit-card ${done ? 'done' : ''}" data-hid="${h.id}" style="--h-color:${hc};">
-              <span class="habit-check-box">${done ? ICONS.check : ''}</span>
-              <div class="habit-meta"><p class="habit-name">${esc(h.name)}</p><p class="habit-sub">${done ? 'Completed today · +10 XP' : esc(h.sub)}</p></div>
-              <span class="habit-badge">${st > 0 ? `🔥 ${st}d` : h.category}</span>
-              <span class="habit-bar-fill" style="width:${done ? '100%' : '0%'};"></span>
-            </button>`;
-          }).join('')}
-        </div>
+        ${vis.length ? `<div class="habit-grid">${vis.map((h) => {
+          const done = Boolean(h.log && h.log[TODAY]);
+          const rest = Boolean(h.restDays && h.restDays[TODAY]);
+          const st = computeHabitStreak(h);
+          const color = CAT_VARS[h.category] || CAT_VARS.Health;
+          const sched = h.scheduleType === 'weekly' ? `${h.weeklyTarget}/wk` : 'Daily';
+          return `<div class="habit-row ${done ? 'done' : ''} ${rest ? 'rest' : ''}" data-hrow="${h.id}" style="--h-color:${color};">
+            <button type="button" class="habit-toggle-btn" data-htog="${h.id}" aria-label="Mark ${esc(h.name)} ${done ? 'incomplete' : 'done'}">${done ? '✓' : ''}</button>
+            <button type="button" class="habit-main" data-hstat="${h.id}">
+              <p class="habit-name">${esc(h.name)}</p>
+              <p class="habit-sub">${rest ? 'Rest day today' : `${esc(h.sub || h.category)} · ${sched} · ${st}d streak`}</p>
+            </button>
+            <span class="cat-pill"><span class="cat-dot" style="background:${color};"></span>${esc(h.category)}</span>
+          </div>`;
+        }).join('')}</div>` : `
+          <div class="empty-state">
+            <p class="body-text">No habits yet. Start small and build momentum.</p>
+            <button type="button" id="emptyHabitBtn" class="btn-primary">Start with a 5-minute stress reset</button>
+          </div>`}
       </section>
 
-      <section class="bento-card card-pad ${s(2)}">
+      <section class="bento-card card-pad">
         <div class="section-head">
-          <div class="title-with-icon"><span class="chart-head-icon">${ICONS.target}</span><div><p class="eyebrow">Long-Term</p><h2>Goals</h2></div></div>
-          <button type="button" id="addGoalBtn" class="btn-soft">+ Goal</button>
+          <div><p class="eyebrow">2027 Targets</p><h2>Goals</h2></div>
+          <button type="button" id="addGoalBtn" class="btn-primary">+ Goal</button>
         </div>
-        <div class="goal-stack">
-          ${state.goals.map((g) => {
-            const pct = g.target ? Math.min(100, Math.round((g.current / g.target) * 100)) : 0;
-            return `<div class="goal-card">
-              <div class="goal-top">
-                <div style="min-width:0"><p class="goal-title">${esc(g.title)}</p><p class="goal-sub tabular">${g.current} / ${g.target} ${esc(g.unit)} · ${pct}%</p></div>
-                <button type="button" class="goal-inc-btn" data-ginc="${g.id}">+1</button>
+        ${activeGoals.length ? activeGoals.map((g) => {
+          const pct = g.target ? Math.min(100, Math.round((g.current / g.target) * 100)) : 0;
+          const linkedNames = (g.linkedHabitIds || []).map((id) => state.habits.find((h) => h.id === id)?.name).filter(Boolean);
+          return `<div class="goal-card">
+            <div class="goal-top">
+              <div>
+                <p class="goal-title">${esc(g.title)}</p>
+                <p class="muted tabular">${g.current} / ${g.target} ${esc(g.unit)} (${pct}%) · Due ${esc(g.deadline || '2027-12-31')}</p>
+                ${linkedNames.length ? `<p class="muted">Linked: ${esc(linkedNames.join(', '))}</p>` : ''}
               </div>
-              <div class="goal-track"><div class="goal-fill" style="width:${pct}%;background:${g.color};"></div></div>
-            </div>`;
-          }).join('')}
-        </div>
-      </section>
-
-      <section class="ticket-card ${s(3)}" id="editCdBtn" role="button" tabindex="0">
-        <div><p class="eyebrow">Upcoming Event</p><p class="ticket-title">${esc(state.countdown.title)}</p><p class="ticket-date">${fmtDateNice(state.countdown.date)} ${fromKey(state.countdown.date).getFullYear()}</p></div>
-        <div class="digit-group">${cdDays.split('').map((d) => `<span class="digit-box">${d}</span>`).join('')}<span class="digit-unit">days</span></div>
+              <div class="btn-group">
+                <button type="button" class="btn-soft" data-ginc="${g.id}">+1</button>
+                <button type="button" class="icon-btn" data-gedit="${g.id}" aria-label="Edit goal">✎</button>
+              </div>
+            </div>
+            <div class="goal-track"><div class="goal-fill" style="width:${pct}%;background:${CAT_VARS[g.category] || 'var(--accent)'};"></div></div>
+            <div class="q-grid">
+              ${(g.milestones || []).map((m, mi) => `<button type="button" class="q-chip ${m.done ? 'done' : ''}" data-gm="${g.id}:${mi}" title="${esc(m.text)}">${esc(m.q)}</button>`).join('')}
+            </div>
+          </div>`;
+        }).join('') : `
+          <div class="empty-state">
+            <p class="body-text">No active goals yet. Link habits to track progress automatically.</p>
+            <button type="button" id="emptyGoalBtn" class="btn-primary">Add your first goal</button>
+          </div>`}
+        ${archivedGoals.length ? `<details class="adv-box"><summary>Archived goals (${archivedGoals.length})</summary><div class="adv-body">${archivedGoals.map((g) => `<div class="dl-row"><span>${esc(g.title)}</span><button type="button" class="btn-soft" data-gunarch="${g.id}">Restore</button></div>`).join('')}</div></details>` : ''}
       </section>
     `;
 
-    c.querySelector('#topCdBtn').onclick = openCountdownModal;
-    c.querySelector('#editCdBtn').onclick = openCountdownModal;
+    c.querySelector('#ideasBtn').onclick = openLibraryModal;
     c.querySelector('#addHabitBtn').onclick = openHabitModal;
-    c.querySelector('#ideasBtn').onclick = openIdeasModal;
-    c.querySelector('#addGoalBtn').onclick = openGoalModal;
+    const eh = c.querySelector('#emptyHabitBtn'); if (eh) eh.onclick = () => {
+      state.habits.push({ id: `h_${uid()}`, ...HABIT_LIBRARY[0], log: {}, restDays: {}, freezesUsed: [] });
+      saveState(); render(); showToast('Habit added');
+    };
+    c.querySelector('#addGoalBtn').onclick = () => openGoalModal(null);
+    const eg = c.querySelector('#emptyGoalBtn'); if (eg) eg.onclick = () => openGoalModal(null);
     c.querySelectorAll('[data-hcat]').forEach((b) => { b.onclick = () => { state.habitCat = b.dataset.hcat; saveState(); render(); }; });
-    c.querySelectorAll('[data-hid]').forEach((btn) => {
-      btn.onclick = (e) => {
-        const h = state.habits.find((x) => x.id === btn.dataset.hid); if (!h) return;
-        const was = !!h.log[TODAY]; h.log[TODAY] = !was;
-        if (!was) { state.xp += 10; popXP(e.clientX, e.clientY, '+10 XP'); } else state.xp = Math.max(0, state.xp - 10);
-        saveState(); render();
-      };
-    });
+    c.querySelectorAll('[data-htog]').forEach((b) => { b.onclick = () => toggleHabit(b.dataset.htog, TODAY, true); });
+    c.querySelectorAll('[data-hstat]').forEach((b) => { b.onclick = () => openHabitDetailModal(b.dataset.hstat); });
     c.querySelectorAll('[data-ginc]').forEach((b) => {
-      b.onclick = (e) => { const g = state.goals.find((x) => x.id === b.dataset.ginc); if (g) { g.current = Math.min(g.target, g.current + 1); state.xp += 5; popXP(e.clientX, e.clientY, '+5 XP'); saveState(); render(); } };
+      b.onclick = () => { const g = state.goals.find((x) => x.id === b.dataset.ginc); if (g) { g.current = Math.min(g.target, g.current + 1); saveState(); render(); } };
+    });
+    c.querySelectorAll('[data-gedit]').forEach((b) => { b.onclick = () => openGoalModal(b.dataset.gedit); });
+    c.querySelectorAll('[data-gm]').forEach((b) => {
+      b.onclick = () => { const [gid, mi] = b.dataset.gm.split(':'); const g = state.goals.find((x) => x.id === gid); if (g && g.milestones[mi]) { g.milestones[mi].done = !g.milestones[mi].done; saveState(); render(); } };
+    });
+    c.querySelectorAll('[data-gunarch]').forEach((b) => {
+      b.onclick = () => { const g = state.goals.find((x) => x.id === b.dataset.gunarch); if (g) { g.archived = false; saveState(); render(); } };
     });
   }
 
-  // 3. TODAY
-  function renderToday(c, stg) {
-    const s = (i) => (stg ? `stagger" style="--i:${i}` : '');
+  /* ── 4. TODAY (Focus Timer, Tasks, Learning Log, Sleep, Time Blocks) ── */
+  function renderToday(c) {
     const week = Array.from({ length: 7 }, (_, i) => addDays(getMonday(selectedDate), i));
     const names = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-    const allTasks = state.tasks.filter((t) => t.date === selectedDate);
-    const blocks = state.blocks.filter((b) => b.date === selectedDate).sort((a, b) => a.start - b.start);
+    const allTasks = state.tasks.filter((t) => t.date === selectedDate || t.dueDate === selectedDate);
+    const uniqueTasks = Array.from(new Map(allTasks.map((t) => [t.id, t])).values());
+    const blocks = blocksForDate(selectedDate);
     const slotNow = currentSlot();
+    const sleepToday = state.sleep[selectedDate] || { bedtime: '', wakeTime: '' };
+    const t = state.timer;
+    const remSec = getTimerRemainingSec();
 
     c.innerHTML = `
-      <section class="bento-card card-pad ${s(0)}">
-        <div class="section-head"><h2>Today</h2><span class="muted">${fmtDateNice(selectedDate)}</span></div>
-        <div class="week-strip">${week.map((d, i) => `<button type="button" class="week-day-pill ${d === selectedDate ? 'selected' : ''}" data-dpick="${d}"><span class="wd-name">${names[i]}</span><span class="wd-num">${fromKey(d).getDate()}</span></button>`).join('')}</div>
+      <section class="bento-card card-pad">
+        <div class="section-head"><h2>Today</h2><span class="muted">${fmtDateLong(selectedDate)}</span></div>
+        <div class="week-strip">${week.map((d, i) => `<button type="button" class="week-day-pill ${d === selectedDate ? 'selected' : ''}" data-dpick="${d}"><span class="wd-name">${names[i]}</span><span class="wd-num tabular">${fromKey(d).getDate()}</span></button>`).join('')}</div>
       </section>
+
       <div class="plan-grid">
         <div class="stack">
-          <section class="bento-card card-pad ${s(1)}">
+          <section class="bento-card card-pad">
             <div class="pomo-row">
-              <div><p class="eyebrow">${timerMode === 'focus' ? 'Deep Focus' : 'Short Break'}</p><div id="pomoVal" class="pomo-num tabular">${fmtTimer(timerSec)}</div></div>
-              <div class="btn-group"><button type="button" id="pomoMode" class="btn-soft">${timerMode === 'focus' ? 'Break' : 'Focus'}</button><button type="button" id="pomoToggle" class="btn-primary">${timerId ? 'Pause' : 'Start'}</button></div>
+              <div><p class="eyebrow">${t.mode === 'focus' ? 'Focus Timer' : 'Break Timer'}</p><div id="pomoVal" class="pomo-num tabular">${fmtTimer(remSec)}</div></div>
+              <div class="btn-group">
+                <button type="button" id="pomoMode" class="btn-soft">${t.mode === 'focus' ? 'Break' : 'Focus'}</button>
+                <button type="button" id="pomoToggle" class="btn-primary">${t.running ? 'Pause' : 'Start'}</button>
+                <button type="button" id="pomoReset" class="btn-soft">Reset</button>
+              </div>
             </div>
           </section>
-          <section class="bento-card card-pad ${s(2)}">
-            <div class="section-head">
-              <div><h3>Tasks</h3><span class="swipe-hint">Swipe → done · Swipe ← delete</span></div>
-              <span class="muted tabular">${allTasks.filter((t) => t.done).length}/${allTasks.length}</span>
-            </div>
-            <form id="taskForm" class="task-form"><input id="taskInp" type="text" required placeholder="What matters today?" class="input-base"/><select id="taskSlot" class="input-base"><option value="morning">Morning</option><option value="afternoon" ${slotNow === 'afternoon' ? 'selected' : ''}>Afternoon</option><option value="evening" ${slotNow === 'evening' ? 'selected' : ''}>Evening</option></select><button type="submit" class="btn-primary">Add</button></form>
-            ${['morning', 'afternoon', 'evening'].map((slot) => {
-              const items = allTasks.filter((t) => (t.slot || 'morning') === slot);
-              return `<div class="stack-sm" style="margin-top:4px;"><div style="display:flex;align-items:center;gap:8px;"><span class="eyebrow">${slot}</span>${slot === slotNow && selectedDate === TODAY ? '<span class="now-badge">NOW</span>' : ''}</div>
-              ${items.length ? items.map((t) => `
-                <div class="swipe-wrap">
-                  <div class="swipe-bg" aria-hidden="true"><span class="swipe-bg-done">✓ Done</span><span class="swipe-bg-del">Delete ✕</span></div>
-                  <div class="task-row" data-swipe-id="${t.id}">
-                    <button type="button" data-ttog="${t.id}" class="check-circle ${t.done ? 'done' : ''}" aria-label="Toggle task">${t.done ? '✓' : ''}</button>
-                    <span class="task-text ${t.done ? 'done' : ''}">${esc(t.text)}</span>
-                    ${t.tag ? `<span class="tag-pill">${esc(t.tag)}</span>` : ''}
-                    <button type="button" data-tdel="${t.id}" class="icon-x" aria-label="Delete task">×</button>
-                  </div>
-                </div>`).join('') : '<p class="muted" style="font-size:12px;">Open space</p>'}</div>`;
-            }).join('')}
+
+          <section class="bento-card card-pad">
+            <div class="section-head"><h3>Tasks</h3><span class="muted tabular">${uniqueTasks.filter((x) => x.done).length}/${uniqueTasks.length}</span></div>
+            <form id="taskForm" class="task-form">
+              <input id="taskInp" class="input-base" type="text" required placeholder="What matters today?"/>
+              <select id="taskSlot" class="input-base" aria-label="Time of day">
+                <option value="morning">Morning</option>
+                <option value="afternoon" ${slotNow === 'afternoon' ? 'selected' : ''}>Afternoon</option>
+                <option value="evening" ${slotNow === 'evening' ? 'selected' : ''}>Evening</option>
+              </select>
+              <button type="submit" class="btn-primary">Add</button>
+            </form>
+            ${uniqueTasks.length ? ['morning', 'afternoon', 'evening'].map((slot) => {
+              const items = uniqueTasks.filter((x) => (x.slot || 'morning') === slot);
+              if (!items.length) return '';
+              return `<div class="stack-sm"><span class="eyebrow">${slot}</span>${items.map((x) => `
+                <div class="task-row">
+                  <button type="button" class="check-circle ${x.done ? 'done' : ''}" data-ttog="${x.id}" aria-label="Toggle task">${x.done ? '✓' : ''}</button>
+                  <span class="task-text ${x.done ? 'done' : ''}">${esc(x.text)}${x.phaseId ? ' <span class="cat-pill">Workshop</span>' : ''}</span>
+                  <button type="button" class="icon-btn danger" data-tdel="${x.id}" aria-label="Delete task">×</button>
+                </div>`).join('')}</div>`;
+            }).join('') : `<div class="empty-state"><p class="body-text">No tasks for this day yet.</p><button type="button" id="focusTaskSeed" class="btn-primary">Add a focus task</button></div>`}
           </section>
-          <section class="bento-card card-pad ${s(3)}">
-            <div class="section-head"><h3>Daily Journal</h3><span id="noteHint" class="muted">Auto-saved</span></div>
-            <textarea id="noteArea" rows="3" placeholder="Write freely..." class="input-base">${esc(state.notes[selectedDate] || '')}</textarea>
+
+          <section class="bento-card card-pad">
+            <div class="section-head"><h3>Learning Log</h3><button type="button" id="logLearnBtn" class="btn-primary">Log a session</button></div>
+            ${state.learningLog.length ? state.learningLog.slice().reverse().slice(0, 6).map((l) => `
+              <div class="goal-card">
+                <div class="dl-row"><strong>${esc(l.minutes)} min</strong><span class="muted">${fmtDateNice(l.date)}</span></div>
+                <p class="body-text">${esc(l.takeaway)}</p>
+              </div>`).join('') : `<p class="muted">Track reading, courses, or skill practice sessions here.</p>`}
+          </section>
+
+          <section class="bento-card card-pad">
+            <div class="section-head"><h3>Sleep Log</h3><span class="muted">Optional</span></div>
+            <div class="form-row-2">
+              <div><label class="field-label" for="bedInp">Bedtime</label><input id="bedInp" type="time" class="input-base" value="${esc(sleepToday.bedtime || '')}"/></div>
+              <div><label class="field-label" for="wakeInp">Wake time</label><input id="wakeInp" type="time" class="input-base" value="${esc(sleepToday.wakeTime || '')}"/></div>
+            </div>
+            <button type="button" id="saveSleepBtn" class="btn-soft">Save sleep times</button>
+          </section>
+
+          <section class="bento-card card-pad">
+            <div class="section-head"><h3>Journal</h3><span id="noteHint" class="muted">Auto-saved</span></div>
+            <textarea id="noteArea" rows="3" class="input-base" placeholder="Write freely...">${esc(state.notes[selectedDate] || '')}</textarea>
           </section>
         </div>
-        <section class="bento-card card-pad ${s(2)}">
+
+        <section class="bento-card card-pad">
           <div class="section-head"><h3>Time Blocks</h3><button type="button" id="addBlkBtn" class="btn-primary">+ Block</button></div>
-          <div>${HOURS.map((hr) => { const here = blocks.filter((b) => Math.floor(b.start) === hr); return `<div class="time-slot" data-slot="${hr}"><div class="time-label">${fmtHour(hr)}</div><div class="time-body">${here.map((b) => `<div class="block-card" data-blk="${b.id}"><div><div style="font-weight:600;${b.done ? 'text-decoration:line-through;opacity:0.6;' : ''}">${esc(b.title)}</div><div class="muted">${fmtRange(b.start, b.duration)}</div></div><button type="button" data-bdel="${b.id}" class="icon-x" aria-label="Delete block">×</button></div>`).join('')}</div></div>`; }).join('')}</div>
+          <div>${HOURS.map((hr) => {
+            const here = blocks.filter((b) => Math.floor(b.start) === hr);
+            return `<div class="time-slot" data-slot="${hr}"><div class="time-label">${fmtHour(hr)}</div><div class="time-body">${here.map((b) => `
+              <div class="block-card ${b.protected ? 'protected' : ''}" data-blk="${b.id}">
+                <div><strong>${esc(b.title)}${b.protected ? ' · Protected' : ''}</strong><div class="muted">${fmtRange(b.start, b.duration)}</div></div>
+                <button type="button" class="icon-btn danger" data-bdel="${b.id}" aria-label="Delete block">×</button>
+              </div>`).join('')}</div></div>`;
+          }).join('')}</div>
         </section>
       </div>
     `;
 
-    bindSwipeTasks(c);
     c.querySelectorAll('[data-dpick]').forEach((b) => { b.onclick = () => { selectedDate = b.dataset.dpick; render(); }; });
-    c.querySelector('#pomoToggle').onclick = () => { if (timerId) { clearInterval(timerId); timerId = null; } else timerId = setInterval(() => { if (timerSec > 0) { timerSec--; const el = document.getElementById('pomoVal'); if (el) el.textContent = fmtTimer(timerSec); } else { clearInterval(timerId); timerId = null; showToast('Focus session done!'); render(); } }, 1000); render(); };
-    c.querySelector('#pomoMode').onclick = () => { clearInterval(timerId); timerId = null; timerMode = timerMode === 'focus' ? 'break' : 'focus'; timerSec = timerMode === 'focus' ? 25 * 60 : 5 * 60; render(); };
-    c.querySelector('#taskForm').onsubmit = (e) => { e.preventDefault(); const text = c.querySelector('#taskInp').value.trim(); if (!text) return; state.tasks.push({ id: uid(), date: selectedDate, text, slot: c.querySelector('#taskSlot').value, tag: 'life', done: false }); saveState(); render(); showToast('Task added'); };
-    c.querySelectorAll('[data-ttog]').forEach((b) => { b.onclick = () => { const t = state.tasks.find((x) => x.id === b.dataset.ttog); if (t) { t.done = !t.done; saveState(); render(); } }; });
-    c.querySelectorAll('[data-tdel]').forEach((b) => { b.onclick = () => deleteTaskWithUndo(b.dataset.tdel); });
+    c.querySelector('#pomoToggle').onclick = () => {
+      if (t.running) {
+        t.remainingSec = getTimerRemainingSec();
+        t.running = false; t.endAt = null;
+      } else {
+        t.endAt = Date.now() + (t.remainingSec || t.durationSec) * 1000;
+        t.running = true; timerFinishedShown = false;
+      }
+      saveState(); ensureTimerLoop(); render();
+    };
+    c.querySelector('#pomoMode').onclick = () => {
+      t.mode = t.mode === 'focus' ? 'break' : 'focus';
+      t.durationSec = t.mode === 'focus' ? 25 * 60 : 5 * 60;
+      t.remainingSec = t.durationSec; t.running = false; t.endAt = null;
+      saveState(); ensureTimerLoop(); render();
+    };
+    c.querySelector('#pomoReset').onclick = () => {
+      t.remainingSec = t.durationSec; t.running = false; t.endAt = null;
+      saveState(); ensureTimerLoop(); render();
+    };
+
+    c.querySelector('#taskForm').onsubmit = (e) => {
+      e.preventDefault();
+      const text = c.querySelector('#taskInp').value.trim(); if (!text) return;
+      state.tasks.push({ id: uid(), date: selectedDate, text, slot: c.querySelector('#taskSlot').value, done: false });
+      saveState(); render(); showToast('Task added');
+    };
+    const fs = c.querySelector('#focusTaskSeed'); if (fs) fs.onclick = () => { c.querySelector('#taskInp').focus(); };
+    c.querySelectorAll('[data-ttog]').forEach((b) => { b.onclick = () => { const x = state.tasks.find((z) => z.id === b.dataset.ttog); if (x) { x.done = !x.done; saveState(); render(); } }; });
+    c.querySelectorAll('[data-tdel]').forEach((b) => {
+      b.onclick = () => {
+        const idx = state.tasks.findIndex((x) => x.id === b.dataset.tdel); if (idx === -1) return;
+        const removed = state.tasks.splice(idx, 1)[0];
+        saveState(); render();
+        showToast('Task removed', () => { state.tasks.splice(idx, 0, removed); saveState(); render(); });
+      };
+    });
+
+    c.querySelector('#logLearnBtn').onclick = () => openLearningModal(0);
+    c.querySelector('#saveSleepBtn').onclick = () => {
+      state.sleep[selectedDate] = { bedtime: c.querySelector('#bedInp').value, wakeTime: c.querySelector('#wakeInp').value };
+      saveState(); showToast('Sleep times saved');
+    };
     c.querySelector('#noteArea').oninput = (e) => { state.notes[selectedDate] = e.target.value; saveState(); c.querySelector('#noteHint').textContent = 'Saved'; };
     c.querySelector('#addBlkBtn').onclick = () => openBlockModal(9);
     c.querySelectorAll('[data-slot]').forEach((sl) => { sl.onclick = (e) => { if (!e.target.closest('[data-blk]')) openBlockModal(Number(sl.dataset.slot)); }; });
-    c.querySelectorAll('[data-bdel]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); state.blocks = state.blocks.filter((x) => x.id !== b.dataset.bdel); saveState(); render(); showToast('Block removed'); }; });
+    c.querySelectorAll('[data-bdel]').forEach((b) => {
+      b.onclick = (e) => { e.stopPropagation(); state.blocks = state.blocks.filter((x) => x.id !== b.dataset.bdel); saveState(); render(); showToast('Block removed'); };
+    });
   }
 
-  // 4. CALENDAR
-  function renderCalendar(c, stg) {
-    const s = (i) => (stg ? `stagger" style="--i:${i}` : '');
-    const y = calendarMonth.getFullYear(), m = calendarMonth.getMonth(), first = new Date(y, m, 1), off = (first.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate();
-    const cells = [...Array(off).fill(null), ...Array.from({ length: dim }, (_, i) => toKey(new Date(y, m, i + 1)))];
+  /* ── 5. PLAN (Week, Month, Workshop, Family, ICS Export) ── */
+  function exportIcs() {
+    const pad = (n) => String(n).padStart(2, '0');
+    const dtIcs = (dateKey, hourFloat) => {
+      const d = fromKey(dateKey);
+      const hh = Math.floor(hourFloat), mm = Math.round((hourFloat - hh) * 60);
+      return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(hh)}${pad(mm)}00`;
+    };
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dayflow//Personal Planner//EN'];
+    state.blocks.forEach((b) => {
+      lines.push('BEGIN:VEVENT', `UID:${b.id}@dayflow`, `DTSTART:${dtIcs(b.date, b.start)}`, `DTEND:${dtIcs(b.date, b.start + b.duration)}`, `SUMMARY:${String(b.title).replace(/[\r\n]/g, ' ')}`, 'END:VEVENT');
+    });
+    if (state.workshop && state.workshop.openingDate) {
+      const d = state.workshop.openingDate.replace(/-/g, '');
+      lines.push('BEGIN:VEVENT', 'UID:workshop-opening@dayflow', `DTSTART;VALUE=DATE:${d}`, `SUMMARY:${state.workshop.title} Opening`, 'END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
+    a.download = `dayflow-schedule-${TODAY}.ics`;
+    a.click();
+    showToast('Calendar .ics exported');
+  }
+
+  function renderPlan(c) {
+    const week = Array.from({ length: 7 }, (_, i) => addDays(getMonday(selectedDate), i));
+    const dayHabits = state.habits.filter((h) => h.log && h.log[selectedDate]);
+    const dayTasks = state.tasks.filter((t) => t.date === selectedDate || t.dueDate === selectedDate);
+    const dayBlocks = blocksForDate(selectedDate);
+    const dayMood = state.moods[selectedDate];
+
+    let body = '';
+    if (planView === 'week') {
+      body = `
+        <section class="bento-card card-pad">
+          <div class="section-head"><h3>Week View</h3><button type="button" id="exportIcsBtn" class="btn-soft">Export .ics</button></div>
+          <div class="week-plan-grid">
+            ${week.map((d) => {
+              const dt = fromKey(d);
+              const hCnt = state.habits.filter((h) => h.log && h.log[d]).length;
+              const tCnt = state.tasks.filter((t) => t.date === d || t.dueDate === d).length;
+              const bCnt = blocksForDate(d).length;
+              return `<button type="button" class="wday-card ${d === selectedDate ? 'selected' : ''}" data-pday="${d}">
+                <span class="eyebrow">${DAY_NAMES[dt.getDay()]}</span>
+                <strong class="tabular" style="font-size:18px;">${dt.getDate()}</strong>
+                <span class="muted">${hCnt}H · ${tCnt}T · ${bCnt}B</span>
+              </button>`;
+            }).join('')}
+          </div>
+        </section>`;
+    } else if (planView === 'month') {
+      const y = calendarMonth.getFullYear(), m = calendarMonth.getMonth(), first = new Date(y, m, 1);
+      const off = (first.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate();
+      const cells = [...Array(off).fill(null), ...Array.from({ length: dim }, (_, i) => toKey(new Date(y, m, i + 1)))];
+      body = `
+        <section class="bento-card card-pad">
+          <div class="section-head"><h3>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
+            <div class="btn-group"><button type="button" id="prevMo" class="btn-soft">Prev</button><button type="button" id="nextMo" class="btn-soft">Next</button></div>
+          </div>
+          <div class="cal-weekdays">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d) => `<div>${d}</div>`).join('')}</div>
+          <div class="cal-days">${cells.map((k) => k ? `<button type="button" class="cal-day ${k === selectedDate ? 'selected' : ''} ${k === TODAY ? 'today' : ''}" data-pday="${k}"><span class="tabular" style="font-size:13px;font-weight:700;">${fromKey(k).getDate()}</span><span class="dot-row">${state.habits.some((h) => h.log && h.log[k]) ? '<span class="mini-dot" style="background:var(--cat-health);"></span>' : ''}${state.tasks.some((t) => t.date === k) ? '<span class="mini-dot" style="background:var(--cat-growth);"></span>' : ''}</span></button>` : '<div></div>').join('')}</div>
+        </section>`;
+    } else if (planView === 'workshop') {
+      const ws = state.workshop;
+      body = `
+        <section class="bento-card card-pad">
+          <div class="section-head">
+            <div><p class="eyebrow">Countdown: ${daysUntil(ws.openingDate)} days</p><h3>${esc(ws.title)}</h3></div>
+            <button type="button" id="editWsBtn" class="btn-soft">Edit date</button>
+          </div>
+          ${ws.phases.map((ph) => `
+            <div class="goal-card">
+              <div class="goal-top">
+                <div><strong>${esc(ph.name)}</strong><p class="muted">Deadline: ${esc(ph.deadline)}</p></div>
+                <button type="button" class="btn-soft" data-wtask="${ph.id}">+ Task</button>
+              </div>
+              <p class="muted">Milestones: ${esc((ph.milestones || []).join(' · '))}</p>
+              ${(ph.checklist || []).map((ci) => `
+                <div class="dl-row">
+                  <button type="button" class="btn-soft" style="flex:1;justify-content:flex-start;" data-wchk="${ph.id}:${ci.id}">${ci.done ? '✓ ' : '○ '}${esc(ci.text)}</button>
+                </div>`).join('')}
+            </div>`).join('')}
+        </section>`;
+    } else {
+      body = `
+        <section class="bento-card card-pad">
+          <div class="section-head">
+            <div><p class="eyebrow">Family Time</p><h3>Family Moments</h3></div>
+            <div class="btn-group">
+              <button type="button" id="yearEndFamBtn" class="btn-soft">Year-End</button>
+              <button type="button" id="addFamBtn" class="btn-primary">+ Moment</button>
+            </div>
+          </div>
+          <p class="muted">Your weekly protected Family Time block cannot be overwritten in Time Blocks.</p>
+          ${state.familyMoments.length ? state.familyMoments.slice().reverse().map((fm) => `
+            <div class="goal-card">
+              <div class="dl-row"><strong>${fmtDateNice(fm.date)}</strong>${fm.photoName ? `<span class="cat-pill">${esc(fm.photoName)}</span>` : ''}</div>
+              <p class="body-text">${esc(fm.note)}</p>
+            </div>`).join('') : `<div class="empty-state"><p class="body-text">No family moments saved yet.</p><button type="button" id="addFamEmpty" class="btn-primary">Log a family moment</button></div>`}
+        </section>`;
+    }
+
     c.innerHTML = `
-      <section class="bento-card card-pad ${s(0)}">
-        <div class="section-head"><h2>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2><div class="btn-group"><button type="button" id="prevMo" class="btn-soft">Prev</button><button type="button" id="nextMo" class="btn-soft">Next</button></div></div>
-        <div class="cal-weekdays">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d) => `<div>${d}</div>`).join('')}</div>
-        <div class="cal-days">${cells.map((k) => k ? `<button type="button" class="cal-day ${k === selectedDate ? 'selected' : ''}" data-cday="${k}" style="${k === TODAY && k !== selectedDate ? 'border-color:var(--accent);' : ''}"><span class="tabular" style="font-size:13px;font-weight:${k === TODAY ? '700' : '500'};">${fromKey(k).getDate()}</span><span class="dot-row">${state.habits.some((h) => h.log[k]) ? '<span class="mini-dot" style="background:var(--accent-2);"></span>' : ''}${state.tasks.some((t) => t.date === k) ? '<span class="mini-dot" style="background:var(--accent);"></span>' : ''}</span></button>` : '<div></div>').join('')}</div>
-      </section>
-      <section class="bento-card card-pad ${s(1)}">
-        <div class="section-head"><h3>${fmtDateNice(selectedDate)}</h3><button type="button" id="openDayBtn" class="btn-primary">Open Today</button></div>
-        <p class="muted">${state.tasks.filter((t) => t.date === selectedDate).length} tasks · ${state.blocks.filter((b) => b.date === selectedDate).length} blocks · ${state.habits.filter((h) => h.log[selectedDate]).length}/${state.habits.length} habits</p>
+      <div class="seg-bar">
+        ${[['week','Week'],['month','Month'],['workshop','Workshop'],['family','Family']].map(([id, l]) => `<button type="button" class="seg-btn ${planView === id ? 'active' : ''}" data-pv="${id}">${l}</button>`).join('')}
+      </div>
+      ${body}
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>${fmtDateLong(selectedDate)}</h3><button type="button" id="openSelToday" class="btn-primary">Open Today</button></div>
+        <p class="muted">Habits done: ${dayHabits.length}/${state.habits.length} · Tasks: ${dayTasks.length} · Blocks: ${dayBlocks.length}${dayMood ? ` · Mood: ${dayMood.score}/5` : ''}</p>
+        ${dayHabits.length ? `<p class="body-text"><strong>Habits:</strong> ${esc(dayHabits.map((h) => h.name).join(', '))}</p>` : ''}
+        ${state.notes[selectedDate] ? `<p class="muted"><strong>Journal:</strong> ${esc(state.notes[selectedDate])}</p>` : ''}
       </section>
     `;
-    c.querySelector('#prevMo').onclick = () => { calendarMonth = new Date(y, m - 1, 1); render(); };
-    c.querySelector('#nextMo').onclick = () => { calendarMonth = new Date(y, m + 1, 1); render(); };
-    c.querySelectorAll('[data-cday]').forEach((b) => { b.onclick = () => { selectedDate = b.dataset.cday; render(); }; });
-    c.querySelector('#openDayBtn').onclick = () => { activeTab = 'today'; render(true); };
+
+    c.querySelectorAll('[data-pv]').forEach((b) => { b.onclick = () => { planView = b.dataset.pv; render(); }; });
+    c.querySelectorAll('[data-pday]').forEach((b) => { b.onclick = () => { selectedDate = b.dataset.pday; render(); }; });
+    c.querySelector('#openSelToday').onclick = () => { activeTab = 'today'; render(); };
+    const ei = c.querySelector('#exportIcsBtn'); if (ei) ei.onclick = exportIcs;
+    const pm = c.querySelector('#prevMo'); if (pm) pm.onclick = () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1); render(); };
+    const nm = c.querySelector('#nextMo'); if (nm) nm.onclick = () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1); render(); };
+    const ew = c.querySelector('#editWsBtn'); if (ew) ew.onclick = openWorkshopDateModal;
+    c.querySelectorAll('[data-wtask]').forEach((b) => { b.onclick = () => openWorkshopTaskModal(b.dataset.wtask); });
+    c.querySelectorAll('[data-wchk]').forEach((b) => {
+      b.onclick = () => {
+        const [pid, cid] = b.dataset.wchk.split(':');
+        const ph = state.workshop.phases.find((x) => x.id === pid);
+        const ci = ph && ph.checklist.find((x) => x.id === cid);
+        if (ci) { ci.done = !ci.done; saveState(); render(); }
+      };
+    });
+    const af = c.querySelector('#addFamBtn'); if (af) af.onclick = openFamilyMomentModal;
+    const afe = c.querySelector('#addFamEmpty'); if (afe) afe.onclick = openFamilyMomentModal;
+    const ye = c.querySelector('#yearEndFamBtn'); if (ye) ye.onclick = openYearEndFamilyModal;
   }
 
-  // 5. SETTINGS — Final locked look (Paper/Obsidian only, Cyan locked, Jakarta Sans, Crisp & Sharp, all graphics ON)
-  function renderSettings(c, stg) {
-    const s = (i) => (stg ? `stagger" style="--i:${i}` : '');
+  /* ── 6. SETTINGS ── */
+  function scheduleReminderBridge(label, timeStr) {
+    const [hh, mm] = (timeStr || '08:00').split(':').map(Number);
+    const dt = new Date();
+    dt.setHours(hh || 8, mm || 0, 0, 0);
+    if (dt.getTime() <= Date.now()) dt.setDate(dt.getDate() + 1);
+    if (window.DayflowNative && typeof window.DayflowNative.scheduleReminder === 'function') {
+      window.DayflowNative.scheduleReminder('Dayflow', label, dt.toISOString());
+      return true;
+    }
+    if ('Notification' in window) {
+      if (Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+      return Notification.permission === 'granted';
+    }
+    return false;
+  }
+
+  function renderSettings(c) {
+    const r = state.reminders;
     c.innerHTML = `
-      <section class="bento-card card-pad ${s(0)}">
-        <div class="section-head"><h2>Appearance</h2><span class="muted">Cyan · Final look</span></div>
-        <div class="theme-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
-          ${THEMES.map((t) => `<button type="button" class="theme-card ${settings.theme === t.id ? 'active' : ''}" data-theme-id="${t.id}">
-            <div class="theme-preview" style="background:${t.meta};border-color:${t.id === 'paper' ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.12)'};"><i style="background:${FINAL_PRIMARY};"></i><i style="background:${FINAL_SECONDARY};"></i></div>
-            <div><div class="theme-name">${t.name}</div><div class="theme-desc">${t.id === 'paper' ? 'Crisp light' : 'Carbon dark'}</div></div>
-          </button>`).join('')}
+      <section class="bento-card card-pad">
+        <div class="section-head"><h2>Appearance</h2></div>
+        <div class="theme-grid">
+          <button type="button" class="theme-card ${settings.theme === 'paper' ? 'active' : ''}" data-th="paper">
+            <div class="theme-preview" style="background:#f6f4ef;"><i style="background:#0891b2;"></i><i style="background:#6366f1;"></i></div>
+            <strong>Paper Light</strong>
+          </button>
+          <button type="button" class="theme-card ${settings.theme === 'obsidian' ? 'active' : ''}" data-th="obsidian">
+            <div class="theme-preview" style="background:#080c12;"><i style="background:#06b6d4;"></i><i style="background:#818cf8;"></i></div>
+            <strong>Obsidian Dark</strong>
+          </button>
         </div>
+        <button type="button" id="calmToggleBtn" class="toggle-row ${settings.calm ? 'on' : ''}">
+          <span>Calm mode (minimal color, no glow, no XP)</span>
+          <span class="toggle-switch" aria-hidden="true"></span>
+        </button>
       </section>
 
-      <section class="bento-card card-pad ${s(1)}">
-        <div class="section-head">
-          <div class="title-with-icon">
-            <span class="chart-head-icon" style="color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            </span>
-            <div><p class="eyebrow">${window.DayflowNative ? 'Android APK Native' : 'Web / PWA'}</p><h3>App Updates</h3></div>
-          </div>
-          <span class="scrub-readout tabular">v${esc(APP_VERSION)} · #${APP_BUILD}</span>
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Reminders</h3><span class="muted">Optional</span></div>
+        <div class="form-row-2">
+          <div><label class="field-label" for="remMorn">Morning time</label><input id="remMorn" type="time" class="input-base" value="${esc(r.morningTime)}"/></div>
+          <div><label class="field-label" for="remEve">Evening check-in</label><input id="remEve" type="time" class="input-base" value="${esc(r.eveningTime)}"/></div>
         </div>
-        <p class="muted" id="updStatusMsg">${esc(updateState.msg)}</p>
+        <button type="button" id="saveRemBtn" class="btn-soft">Save reminders</button>
+      </section>
+
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>App Updates</h3></div>
+        <p class="muted">${esc(updateState.msg)}</p>
         ${updateState.status === 'available' && updateState.latest ? `
-          <div class="goal-card" style="border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 10%,var(--surface-2));">
-            <div class="goal-top">
-              <div><p class="goal-title">Dayflow v${esc(updateState.latest.version)} (Build ${esc(updateState.latest.build)})</p><p class="goal-sub">${esc(updateState.latest.notes || 'New features, fixes, and polish.')}</p></div>
-            </div>
-            <button type="button" id="installUpdBtn" class="btn-primary" style="width:100%;">Download &amp; Install APK</button>
+          <div class="goal-card">
+            <strong>Dayflow v${esc(updateState.latest.version)} (Build ${esc(updateState.latest.build)})</strong>
+            <button type="button" id="installUpdBtn" class="btn-primary">Download &amp; Install APK</button>
+          </div>` : ''}
+        <button type="button" id="checkUpdBtn" class="btn-primary">${updateState.status === 'checking' ? 'Checking...' : 'Check for Updates'}</button>
+
+        <details class="adv-box">
+          <summary>Advanced</summary>
+          <div class="adv-body">
+            <p class="muted">Runtime: ${window.DayflowNative ? 'Android APK Native' : 'Web / PWA'}</p>
+            <p class="muted tabular">Installed version: v${esc(APP_VERSION)} (Build ${APP_BUILD})</p>
+            <label class="field-label" for="updUrlInp">Update manifest URL (version.json)</label>
+            <input id="updUrlInp" type="url" class="input-base" value="${esc(getUpdateUrl())}"/>
+            <button type="button" id="saveUpdUrlBtn" class="btn-soft">Save URL</button>
           </div>
-        ` : ''}
-        <div class="btn-group">
-          <button type="button" id="checkUpdBtn" class="btn-primary">${updateState.status === 'checking' ? 'Checking...' : 'Check for Updates'}</button>
-          <button type="button" id="toggleUpdUrlBtn" class="btn-soft">Update URL</button>
-        </div>
-        <div id="updUrlWrap" class="hidden stack-sm" style="margin-top:4px;">
-          <label class="field-label" for="updUrlInp">Update Manifest URL (version.json)</label>
-          <input id="updUrlInp" type="url" class="input-base" value="${esc(getUpdateUrl())}" placeholder="https://.../version.json"/>
-          <button type="button" id="saveUpdUrlBtn" class="btn-soft">Save URL</button>
-        </div>
+        </details>
       </section>
 
-      <section class="bento-card card-pad ${s(2)}">
-        <div class="section-head"><h3>Profile &amp; Data</h3><button type="button" id="previewWelcomeBtn" class="btn-soft">Setup Wizard</button></div>
+      <section class="bento-card card-pad">
+        <div class="section-head"><h3>Profile &amp; Data</h3><button type="button" id="replaySetupBtn" class="btn-soft">Replay setup</button></div>
+        <p class="muted">Last backup: ${esc(state.lastBackupDate || 'Never')}</p>
         <div class="btn-group">
           <button type="button" id="editProfBtn" class="btn-soft">Edit Name</button>
           <button type="button" id="exportBtn" class="btn-soft">Export JSON</button>
-          <label class="btn-soft" style="display:inline-flex;align-items:center;cursor:pointer;">Import JSON<input id="importInp" type="file" accept="application/json" class="hidden"/></label>
-          <button type="button" id="resetBtn" class="btn-soft" style="color:var(--danger);">Start Fresh</button>
+          <label class="btn-soft" style="cursor:pointer;">Import JSON<input id="importInp" type="file" accept="application/json" class="hidden"/></label>
+          <button type="button" id="resetBtn" class="btn-danger">Start Fresh</button>
         </div>
       </section>
     `;
 
-    c.querySelectorAll('[data-theme-id]').forEach((b) => { b.onclick = () => { const t = THEMES.find((x) => x.id === b.dataset.themeId); if (!t) return; settings.theme = t.id; applySettings(); render(); showToast(`${t.name} theme`); }; });
-    c.querySelector('#toggleUpdUrlBtn').onclick = () => { c.querySelector('#updUrlWrap').classList.toggle('hidden'); };
-    c.querySelector('#saveUpdUrlBtn').onclick = () => { setUpdateUrl(c.querySelector('#updUrlInp').value.trim()); showToast('Update URL saved'); };
+    c.querySelectorAll('[data-th]').forEach((b) => { b.onclick = () => { settings.theme = b.dataset.th; applySettings(); render(); }; });
+    c.querySelector('#calmToggleBtn').onclick = () => { settings.calm = !settings.calm; applySettings(); render(); };
+    c.querySelector('#saveRemBtn').onclick = () => {
+      state.reminders.morningTime = c.querySelector('#remMorn').value || '08:00';
+      state.reminders.eveningTime = c.querySelector('#remEve').value || '20:30';
+      state.reminders.morningEnabled = true; state.reminders.eveningEnabled = true;
+      saveState();
+      const ok1 = scheduleReminderBridge('Time for your morning plan', state.reminders.morningTime);
+      scheduleReminderBridge('Evening mood & habit check-in', state.reminders.eveningTime);
+      showToast(ok1 ? 'Reminders scheduled' : 'Reminder times saved');
+    };
+    c.querySelector('#saveUpdUrlBtn').onclick = () => { setUpdateUrl(c.querySelector('#updUrlInp').value.trim()); showToast('URL saved'); };
     c.querySelector('#checkUpdBtn').onclick = async () => {
-      updateState = { status: 'checking', msg: 'Checking release server...', latest: null };
-      render();
+      updateState = { status: 'checking', msg: 'Checking release server...', latest: null }; render();
       try {
         const res = await fetch(`${getUpdateUrl()}?t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        const remoteBuild = Number(data.build || 0);
-        if (remoteBuild > APP_BUILD && data.apkUrl) {
-          updateState = { status: 'available', msg: 'New update ready to install!', latest: data };
-          showToast(`Update v${data.version} available!`);
+        if (Number(data.build || 0) > APP_BUILD && data.apkUrl) {
+          updateState = { status: 'available', msg: 'Update available.', latest: data };
         } else {
-          updateState = { status: 'latest', msg: `You're on the latest version (v${APP_VERSION}, #${APP_BUILD}).`, latest: null };
-          showToast('Up to date');
+          updateState = { status: 'latest', msg: 'You are on the latest version.', latest: null };
         }
-      } catch (err) {
-        updateState = { status: 'error', msg: 'No published update found yet. Push to GitHub to publish dayflow-latest, or check your connection.', latest: null };
+      } catch (e) {
+        updateState = { status: 'error', msg: 'Could not reach update server.', latest: null };
       }
       render();
     };
-    const instBtn = c.querySelector('#installUpdBtn');
-    if (instBtn && updateState.latest?.apkUrl) {
-      instBtn.onclick = () => {
-        const apkUrl = updateState.latest.apkUrl;
+    const ib = c.querySelector('#installUpdBtn');
+    if (ib && updateState.latest?.apkUrl) {
+      ib.onclick = () => {
         if (window.DayflowNative && typeof window.DayflowNative.downloadAndInstallApk === 'function') {
-          window.DayflowNative.downloadAndInstallApk(apkUrl);
+          window.DayflowNative.downloadAndInstallApk(updateState.latest.apkUrl);
           showToast('Downloading APK...');
         } else {
-          window.open(apkUrl, '_blank', 'noopener');
-          showToast('Opening APK download...');
+          window.open(updateState.latest.apkUrl, '_blank', 'noopener');
         }
       };
     }
-    c.querySelector('#previewWelcomeBtn').onclick = showWelcome;
+    c.querySelector('#replaySetupBtn').onclick = showWelcome;
     c.querySelector('#editProfBtn').onclick = openNameModal;
-    c.querySelector('#exportBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })); a.download = `dayflow-backup-${TODAY}.json`; a.click(); showToast('Backup exported'); };
-    c.querySelector('#importInp').onchange = (e) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (Array.isArray(d.habits)) { state = d; saveState(); render(); showToast('Imported'); } } catch { showToast('Invalid JSON'); } }; r.readAsText(f); };
-    c.querySelector('#resetBtn').onclick = () => { try { localStorage.removeItem(WELCOME_KEY); } catch (e) {} state = seed(); selectedDate = TODAY; saveState(); showWelcome(); };
+    c.querySelector('#exportBtn').onclick = () => {
+      state.lastBackupDate = TODAY; saveState();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+      a.download = `dayflow-backup-${TODAY}.json`; a.click();
+      render(); showToast('Backup exported');
+    };
+    c.querySelector('#importInp').onchange = (e) => {
+      const f = e.target.files?.[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const d = JSON.parse(r.result);
+          if (d && Array.isArray(d.habits)) { state = migrateState(d); saveState(); render(); showToast('Backup imported'); }
+        } catch { showToast('Invalid JSON file'); }
+      };
+      r.readAsText(f);
+    };
+    c.querySelector('#resetBtn').onclick = () => {
+      try { localStorage.removeItem(WELCOME_KEY); } catch (e) {}
+      state = defaultState(); selectedDate = TODAY; saveState(); showWelcome();
+    };
   }
 
-  // Modals
-  function openIdeasModal() {
-    openModal(`<div class="section-head"><h3>Library of Ideas</h3><button type="button" id="closeM" class="icon-x" aria-label="Close">✕</button></div><p class="muted">Tap any habit to add it to your routine.</p><div class="stack-sm" style="max-height:55vh;overflow-y:auto;">${IDEAS_LIBRARY.map((it, i) => `<button type="button" class="qa-item" data-idea="${i}"><span>➕</span><div><div>${esc(it.name)}</div><div class="muted">${esc(it.sub)} · ${it.category}</div></div></button>`).join('')}</div>`, (m) => {
-      m.querySelector('#closeM').onclick = closeModal;
-      m.querySelectorAll('[data-idea]').forEach((b) => { b.onclick = () => { const it = IDEAS_LIBRARY[Number(b.dataset.idea)]; state.habits.push({ id: uid(), name: it.name, sub: it.sub, category: it.category, pastel: it.pastel, log: {} }); saveState(); closeModal(); activeTab = 'habits'; render(true); showToast(`Added "${it.name}"`); }; });
-    });
-  }
+  /* ── Modals ── */
   function openQuickAdd() {
-    openModal(`<div class="section-head"><h3>Quick Add</h3><button type="button" id="closeM" class="icon-x" aria-label="Close">✕</button></div><div class="stack-sm"><button type="button" class="qa-item" id="qaH"><span>⚡</span><span>New Habit</span></button><button type="button" class="qa-item" id="qaT"><span>✓</span><span>New Task for Today</span></button><button type="button" class="qa-item" id="qaB"><span>◷</span><span>Schedule Time Block</span></button><button type="button" class="qa-item" id="qaG"><span>◎</span><span>New Goal</span></button><button type="button" class="qa-item" id="qaS"><span>🎨</span><span>Themes &amp; Graphics</span></button></div>`, (m) => {
+    openModal(`<div class="section-head"><h3>Quick Add</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <div class="stack-sm">
+        <button type="button" class="qa-item" id="qaH">New Habit</button>
+        <button type="button" class="qa-item" id="qaG">New Goal</button>
+        <button type="button" class="qa-item" id="qaL">Log Learning Session</button>
+        <button type="button" class="qa-item" id="qaF">Log Family Moment</button>
+        <button type="button" class="qa-item" id="qaB">Schedule Time Block</button>
+      </div>`, (m) => {
       m.querySelector('#closeM').onclick = closeModal;
       m.querySelector('#qaH').onclick = openHabitModal;
-      m.querySelector('#qaT').onclick = () => { closeModal(); activeTab = 'today'; render(true); };
+      m.querySelector('#qaG').onclick = () => openGoalModal(null);
+      m.querySelector('#qaL').onclick = () => openLearningModal(0);
+      m.querySelector('#qaF').onclick = openFamilyMomentModal;
       m.querySelector('#qaB').onclick = () => openBlockModal(10);
-      m.querySelector('#qaG').onclick = openGoalModal;
-      m.querySelector('#qaS').onclick = () => { closeModal(); activeTab = 'settings'; render(true); };
-    });
-  }
-  function openHabitModal() {
-    openModal(`<div class="section-head"><h3>New Habit</h3><button type="button" id="closeM" class="icon-x" aria-label="Close">✕</button></div><form id="hForm" class="stack-sm"><div><label class="field-label">Name</label><input id="hName" required placeholder="e.g. Meditate 10 min" class="input-base"/></div><div class="form-row-2"><div><label class="field-label">Subtitle</label><input id="hSub" placeholder="Daily" class="input-base"/></div><div><label class="field-label">Category</label><select id="hCat" class="input-base"><option>Health</option><option>Mind</option><option>Growth</option></select></div></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Create</button></div></div></form>`, (m) => {
-      m.querySelector('#hName').focus(); m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#hForm').onsubmit = (e) => { e.preventDefault(); state.habits.push({ id: uid(), name: m.querySelector('#hName').value.trim(), sub: m.querySelector('#hSub').value.trim() || 'Daily', category: m.querySelector('#hCat').value, pastel: state.habits.length % 6, log: {} }); saveState(); closeModal(); activeTab = 'habits'; render(true); showToast('Habit created'); };
-    });
-  }
-  function openBlockModal(hr) {
-    openModal(`<div class="section-head"><h3>Time Block</h3><button type="button" id="closeM" class="icon-x" aria-label="Close">✕</button></div><form id="bForm" class="stack-sm"><div><label class="field-label">Title</label><input id="bTitle" required placeholder="e.g. Deep work" class="input-base"/></div><div class="form-row-2"><div><label class="field-label">Start</label><select id="bStart" class="input-base">${HOURS.flatMap((h) => [h, h + 0.5]).map((t) => `<option value="${t}" ${t === hr ? 'selected' : ''}>${Math.floor(t) % 12 || 12}:${t % 1 ? '30' : '00'} ${t >= 12 ? 'PM' : 'AM'}</option>`).join('')}</select></div><div><label class="field-label">Duration</label><select id="bDur" class="input-base">${[0.5,1,1.5,2,3].map((d) => `<option value="${d}" ${d === 1 ? 'selected' : ''}>${d} hr</option>`).join('')}</select></div></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div></form>`, (m) => {
-      m.querySelector('#bTitle').focus(); m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#bForm').onsubmit = (e) => { e.preventDefault(); state.blocks.push({ id: uid(), date: selectedDate, title: m.querySelector('#bTitle').value.trim(), start: Number(m.querySelector('#bStart').value), duration: Number(m.querySelector('#bDur').value), done: false }); saveState(); closeModal(); activeTab = 'today'; render(true); showToast('Scheduled'); };
-    });
-  }
-  function openGoalModal() {
-    openModal(`<div class="section-head"><h3>New Goal</h3><button type="button" id="closeM" class="icon-x" aria-label="Close">✕</button></div><form id="gForm" class="stack-sm"><div><label class="field-label">Title</label><input id="gTitle" required placeholder="e.g. Read 12 books" class="input-base"/></div><div class="form-row-2"><div><label class="field-label">Target</label><input id="gTarget" type="number" min="1" value="12" class="input-base"/></div><div><label class="field-label">Unit</label><input id="gUnit" value="books" class="input-base"/></div></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Add</button></div></div></form>`, (m) => {
-      m.querySelector('#gTitle').focus(); m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#gForm').onsubmit = (e) => { e.preventDefault(); const cols = ['#36d399','#ff6b4a','#818cf8','#38bdf8','#f59e0b']; state.goals.push({ id: uid(), title: m.querySelector('#gTitle').value.trim(), current: 0, target: Number(m.querySelector('#gTarget').value) || 10, unit: m.querySelector('#gUnit').value.trim() || 'steps', color: cols[state.goals.length % cols.length] }); saveState(); closeModal(); render(); showToast('Goal added'); };
-    });
-  }
-  function openCountdownModal() {
-    openModal(`<div class="section-head"><h3>Edit Countdown</h3><button type="button" id="closeM" class="icon-x" aria-label="Close">✕</button></div><form id="cdForm" class="stack-sm"><div><label class="field-label">Event</label><input id="cdTitle" required value="${esc(state.countdown.title)}" class="input-base"/></div><div><label class="field-label">Date</label><input id="cdDate" type="date" required value="${state.countdown.date}" class="input-base"/></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div></form>`, (m) => {
-      m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#cdForm').onsubmit = (e) => { e.preventDefault(); state.countdown = { title: m.querySelector('#cdTitle').value.trim(), date: m.querySelector('#cdDate').value }; saveState(); closeModal(); render(); showToast('Countdown updated'); };
-    });
-  }
-  function openNameModal() {
-    openModal(`<div class="section-head"><h3>Your Profile</h3><button type="button" id="closeM" class="icon-x" aria-label="Close">✕</button></div><form id="nForm" class="stack-sm"><div><label class="field-label">Name</label><input id="nInp" required value="${esc(state.userName)}" class="input-base"/></div><div><label class="field-label">Vision Quote</label><input id="qInp" value="${esc(state.visionQuote)}" class="input-base"/></div><div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Save</button></div></div></form>`, (m) => {
-      m.querySelector('#nInp').focus(); m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
-      m.querySelector('#nForm').onsubmit = (e) => { e.preventDefault(); state.userName = m.querySelector('#nInp').value.trim() || 'Friend'; state.visionQuote = m.querySelector('#qInp').value.trim() || 'Build calmly, live fully.'; saveState(); closeModal(); render(); };
     });
   }
 
-  document.querySelectorAll('.tab-btn').forEach((b) => { b.onclick = () => { activeTab = b.dataset.tab; render(true); }; });
-  document.getElementById('railLogoBtn').onclick = () => { activeTab = 'dashboard'; render(true); };
-  document.getElementById('topLogoBtn').onclick = () => { activeTab = 'dashboard'; render(true); };
+  function openEnergyModal(idx) {
+    const dayName = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][idx];
+    const cur = state.energy[idx] || 3;
+    openModal(`<div class="section-head"><h3>Energy on ${dayName}</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <p class="muted">Pick your energy level from 1 (low) to 5 (high).</p>
+      <div class="mood-row">${[1,2,3,4,5].map((n) => `<button type="button" class="mood-btn ${cur === n ? 'active' : ''}" data-ev="${n}"><strong>${n}</strong></button>`).join('')}</div>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelectorAll('[data-ev]').forEach((b) => { b.onclick = () => { state.energy[idx] = Number(b.dataset.ev); saveState(); closeModal(); render(); }; });
+    });
+  }
+
+  function openLibraryModal() {
+    openModal(`<div class="section-head"><h3>Habit Library</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <div class="stack-sm">${HABIT_LIBRARY.map((h, i) => `<button type="button" class="qa-item" data-lib="${i}"><div><strong>${esc(h.name)}</strong><div class="muted">${esc(h.sub)} · ${h.category}</div></div></button>`).join('')}</div>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelectorAll('[data-lib]').forEach((b) => {
+        b.onclick = () => { state.habits.push({ id: `h_${uid()}`, ...HABIT_LIBRARY[Number(b.dataset.lib)], log: {}, restDays: {}, freezesUsed: [] }); saveState(); closeModal(); render(); showToast('Habit added'); };
+      });
+    });
+  }
+
+  function openHabitModal() {
+    openModal(`<div class="section-head"><h3>New Habit</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="hForm" class="stack-sm">
+        <div><label class="field-label">Name</label><input id="hName" class="input-base" required placeholder="e.g. Read 20 pages"/></div>
+        <div class="form-row-2">
+          <div><label class="field-label">Category</label><select id="hCat" class="input-base"><option>Health</option><option>Mind</option><option>Growth</option></select></div>
+          <div><label class="field-label">Goal increment</label><input id="hAmt" type="number" min="1" value="1" class="input-base"/></div>
+        </div>
+        <div class="form-row-2">
+          <div><label class="field-label">Schedule</label><select id="hType" class="input-base"><option value="weekdays">Every day</option><option value="weekly">Weekly target</option></select></div>
+          <div><label class="field-label">Times/week</label><input id="hWt" type="number" min="1" max="7" value="3" class="input-base"/></div>
+        </div>
+        <div class="modal-footer"><span></span><div class="btn-group"><button type="button" id="cancelM" class="btn-soft">Cancel</button><button type="submit" class="btn-primary">Create</button></div></div>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal; m.querySelector('#cancelM').onclick = closeModal;
+      m.querySelector('#hForm').onsubmit = (e) => {
+        e.preventDefault();
+        state.habits.push({
+          id: `h_${uid()}`, name: m.querySelector('#hName').value.trim(), sub: 'Daily habit',
+          category: m.querySelector('#hCat').value, goalUnitAmount: Number(m.querySelector('#hAmt').value) || 1,
+          scheduleType: m.querySelector('#hType').value, weekdays: [0,1,2,3,4,5,6], weeklyTarget: Number(m.querySelector('#hWt').value) || 3,
+          log: {}, restDays: {}, freezesUsed: [],
+        });
+        saveState(); closeModal(); activeTab = 'habits'; render(); showToast('Habit created');
+      };
+    });
+  }
+
+  function openHabitDetailModal(hid) {
+    const h = state.habits.find((x) => x.id === hid); if (!h) return;
+    const cur = computeHabitStreak(h), best = computeBestStreak(h), rate = completionRate30(h);
+    const mon = getMonday(TODAY);
+    const freezeUsed = Array.isArray(h.freezesUsed) && h.freezesUsed.includes(mon);
+    const restToday = Boolean(h.restDays && h.restDays[TODAY]);
+    const hm = Array.from({ length: 90 }, (_, i) => {
+      const d = addDays(TODAY, i - 89);
+      const done = Boolean(h.log && h.log[d]);
+      const lv = done ? 4 : (h.restDays && h.restDays[d]) ? 1 : 0;
+      return `<span class="hm-sq lvl-${lv}" title="${d}: ${done ? 'Done' : 'Missed'}"></span>`;
+    }).join('');
+    openModal(`<div class="section-head"><h3>${esc(h.name)}</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
+        <div class="kpi-tile"><span class="eyebrow">Current</span><strong>${cur}d</strong></div>
+        <div class="kpi-tile"><span class="eyebrow">Best</span><strong>${best}d</strong></div>
+        <div class="kpi-tile"><span class="eyebrow">30d Rate</span><strong>${rate}%</strong></div>
+      </div>
+      <div><span class="eyebrow">90-Day Heatmap</span><div class="heatmap-scroll" style="margin-top:6px;"><div class="heatmap-matrix">${hm}</div></div></div>
+      <div class="btn-group">
+        <button type="button" id="restBtn" class="btn-soft">${restToday ? 'Undo rest day' : 'Mark rest day'}</button>
+        <button type="button" id="freezeBtn" class="btn-soft" ${freezeUsed ? 'disabled' : ''}>${freezeUsed ? 'Freeze used this week' : 'Use streak freeze'}</button>
+        <button type="button" id="delHBtn" class="btn-danger">Delete</button>
+      </div>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#restBtn').onclick = () => { h.restDays = h.restDays || {}; h.restDays[TODAY] = !restToday; saveState(); closeModal(); render(); showToast(restToday ? 'Rest day removed' : 'Rest day marked'); };
+      m.querySelector('#freezeBtn').onclick = () => { h.freezesUsed = h.freezesUsed || []; if (!h.freezesUsed.includes(mon)) h.freezesUsed.push(mon); saveState(); closeModal(); render(); showToast('Streak freeze applied'); };
+      m.querySelector('#delHBtn').onclick = () => { state.habits = state.habits.filter((x) => x.id !== hid); saveState(); closeModal(); render(); showToast('Habit deleted'); };
+    });
+  }
+
+  function openGoalModal(gid) {
+    const g = gid ? state.goals.find((x) => x.id === gid) : null;
+    openModal(`<div class="section-head"><h3>${g ? 'Edit Goal' : 'New Goal'}</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="gForm" class="stack-sm">
+        <div><label class="field-label">Title</label><input id="gTitle" class="input-base" required value="${esc(g ? g.title : '')}" placeholder="e.g. Read 12 books"/></div>
+        <div class="form-row-2">
+          <div><label class="field-label">Target</label><input id="gTarget" type="number" min="1" class="input-base" value="${g ? g.target : 30}"/></div>
+          <div><label class="field-label">Unit</label><input id="gUnit" class="input-base" value="${esc(g ? g.unit : 'pages')}"/></div>
+        </div>
+        <div><label class="field-label">Deadline</label><input id="gDead" type="date" class="input-base" value="${esc(g ? (g.deadline || '2027-12-31') : '2027-12-31')}"/></div>
+        ${state.habits.length ? `<div><span class="field-label">Link habits (auto-advance goal)</span><div class="stack-sm">${state.habits.map((h) => `<label style="display:flex;align-items:center;gap:8px;min-height:36px;"><input type="checkbox" name="lh" value="${h.id}" ${g && (g.linkedHabitIds || []).includes(h.id) ? 'checked' : ''}/> <span>${esc(h.name)}</span></label>`).join('')}</div></div>` : ''}
+        <div class="modal-footer">
+          <div class="btn-group">${g ? `<button type="button" id="archG" class="btn-soft">Archive</button><button type="button" id="delG" class="btn-danger">Delete</button>` : ''}</div>
+          <button type="submit" class="btn-primary">Save</button>
+        </div>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      const ag = m.querySelector('#archG'); if (ag) ag.onclick = () => { g.archived = true; saveState(); closeModal(); render(); showToast('Goal archived'); };
+      const dg = m.querySelector('#delG'); if (dg) dg.onclick = () => { state.goals = state.goals.filter((x) => x.id !== gid); saveState(); closeModal(); render(); showToast('Goal deleted'); };
+      m.querySelector('#gForm').onsubmit = (e) => {
+        e.preventDefault();
+        const linked = Array.from(m.querySelectorAll('input[name="lh"]:checked')).map((i) => i.value);
+        if (g) {
+          g.title = m.querySelector('#gTitle').value.trim();
+          g.target = Number(m.querySelector('#gTarget').value) || 1;
+          g.unit = m.querySelector('#gUnit').value.trim() || 'steps';
+          g.deadline = m.querySelector('#gDead').value;
+          g.linkedHabitIds = linked;
+        } else {
+          state.goals.push({
+            id: `g_${uid()}`, title: m.querySelector('#gTitle').value.trim(), current: 0,
+            target: Number(m.querySelector('#gTarget').value) || 30, unit: m.querySelector('#gUnit').value.trim() || 'steps',
+            category: 'Growth', deadline: m.querySelector('#gDead').value || '2027-12-31',
+            milestones: [{ q:'Q1', text:'Start', done:false }, { q:'Q2', text:'Midpoint', done:false }, { q:'Q3', text:'Steady', done:false }, { q:'Q4', text:'Finish', done:false }],
+            linkedHabitIds: linked, archived: false,
+          });
+        }
+        saveState(); closeModal(); activeTab = 'habits'; render(); showToast('Goal saved');
+      };
+    });
+  }
+
+  function openBlockModal(hr) {
+    openModal(`<div class="section-head"><h3>Time Block</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="bForm" class="stack-sm">
+        <div><label class="field-label">Title</label><input id="bTitle" class="input-base" required placeholder="e.g. Deep focus"/></div>
+        <div class="form-row-2">
+          <div><label class="field-label">Start</label><select id="bStart" class="input-base">${HOURS.flatMap((h) => [h, h + 0.5]).map((v) => `<option value="${v}" ${v === hr ? 'selected' : ''}>${Math.floor(v) % 12 || 12}:${v % 1 ? '30' : '00'} ${v >= 12 ? 'PM' : 'AM'}</option>`).join('')}</select></div>
+          <div><label class="field-label">Duration</label><select id="bDur" class="input-base">${[0.5,1,1.5,2,3].map((d) => `<option value="${d}" ${d === 1 ? 'selected' : ''}>${d} hr</option>`).join('')}</select></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;min-height:44px;"><input id="bProt" type="checkbox"/><span>Protected (Family time — cannot be scheduled over)</span></label>
+        <div class="modal-footer"><span></span><button type="submit" class="btn-primary">Save</button></div>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#bForm').onsubmit = (e) => {
+        e.preventDefault();
+        const start = Number(m.querySelector('#bStart').value);
+        const dur = Number(m.querySelector('#bDur').value);
+        const conflict = hasProtectedOverlap(selectedDate, start, dur);
+        if (conflict) { showToast(`Blocked: overlaps protected "${conflict.title}"`); return; }
+        const prot = m.querySelector('#bProt').checked;
+        state.blocks.push({ id: uid(), date: selectedDate, title: m.querySelector('#bTitle').value.trim(), start, duration: dur, done: false, protected: prot, recurringWeekly: prot, weekday: fromKey(selectedDate).getDay() });
+        saveState(); closeModal(); activeTab = 'today'; render(); showToast('Block scheduled');
+      };
+    });
+  }
+
+  function openLearningModal(defaultMin) {
+    openModal(`<div class="section-head"><h3>Log Learning Session</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="lForm" class="stack-sm">
+        <div><label class="field-label">Minutes</label><input id="lMin" type="number" min="1" class="input-base" value="${defaultMin || 25}" required/></div>
+        <div><label class="field-label">Short takeaway</label><input id="lNote" class="input-base" required placeholder="What did you learn?"/></div>
+        <div><label class="field-label">Link to goal (optional)</label><select id="lGoal" class="input-base"><option value="">None</option>${state.goals.filter((g) => !g.archived).map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select></div>
+        <div class="modal-footer"><span></span><button type="submit" class="btn-primary">Save session</button></div>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#lForm').onsubmit = (e) => {
+        e.preventDefault();
+        const mins = Number(m.querySelector('#lMin').value) || 0;
+        const gid = m.querySelector('#lGoal').value;
+        state.learningLog.push({ id: uid(), date: TODAY, minutes: mins, takeaway: m.querySelector('#lNote').value.trim(), goalId: gid });
+        if (gid) { const g = state.goals.find((x) => x.id === gid); if (g) g.current = Math.min(g.target, g.current + mins); }
+        saveState(); closeModal(); render(); showToast('Learning logged');
+      };
+    });
+  }
+
+  function openFocusCompleteModal(mins) {
+    openModal(`<div class="section-head"><h3>Focus Complete</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <p class="body-text">Great job completing ${mins} minutes. Log this to a learning session or goal?</p>
+      <div class="modal-footer"><button type="button" id="skipF" class="btn-soft">Done</button><button type="button" id="logF" class="btn-primary">Log ${mins} min</button></div>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#skipF').onclick = closeModal;
+      m.querySelector('#logF').onclick = () => openLearningModal(mins);
+    });
+  }
+
+  function openSleepModal() {
+    const s = state.sleep[TODAY] || { bedtime: '', wakeTime: '' };
+    openModal(`<div class="section-head"><h3>Log Sleep</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="slForm" class="stack-sm">
+        <div class="form-row-2">
+          <div><label class="field-label">Bedtime</label><input id="slBed" type="time" class="input-base" value="${esc(s.bedtime || '')}"/></div>
+          <div><label class="field-label">Wake time</label><input id="slWake" type="time" class="input-base" value="${esc(s.wakeTime || '')}"/></div>
+        </div>
+        <button type="submit" class="btn-primary">Save</button>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#slForm').onsubmit = (e) => {
+        e.preventDefault();
+        state.sleep[TODAY] = { bedtime: m.querySelector('#slBed').value, wakeTime: m.querySelector('#slWake').value };
+        saveState(); closeModal(); render(); showToast('Sleep saved');
+      };
+    });
+  }
+
+  function openWorkshopDateModal() {
+    openModal(`<div class="section-head"><h3>Workshop Opening</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="wsForm" class="stack-sm">
+        <div><label class="field-label">Title</label><input id="wsT" class="input-base" value="${esc(state.workshop.title)}" required/></div>
+        <div><label class="field-label">Opening date</label><input id="wsD" type="date" class="input-base" value="${esc(state.workshop.openingDate)}" required/></div>
+        <button type="submit" class="btn-primary">Save</button>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#wsForm').onsubmit = (e) => {
+        e.preventDefault();
+        state.workshop.title = m.querySelector('#wsT').value.trim();
+        state.workshop.openingDate = m.querySelector('#wsD').value;
+        saveState(); closeModal(); render(); showToast('Workshop updated');
+      };
+    });
+  }
+
+  function openWorkshopTaskModal(phaseId) {
+    openModal(`<div class="section-head"><h3>Add Workshop Task</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="wtForm" class="stack-sm">
+        <div><label class="field-label">Task</label><input id="wtText" class="input-base" required placeholder="e.g. Order workbench legs"/></div>
+        <div><label class="field-label">Due date</label><input id="wtDate" type="date" class="input-base" value="${TODAY}" required/></div>
+        <button type="submit" class="btn-primary">Add task</button>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#wtForm').onsubmit = (e) => {
+        e.preventDefault();
+        const due = m.querySelector('#wtDate').value || TODAY;
+        state.tasks.push({ id: uid(), date: due, dueDate: due, text: m.querySelector('#wtText').value.trim(), slot: 'afternoon', phaseId, done: false });
+        saveState(); closeModal(); render(); showToast('Workshop task scheduled');
+      };
+    });
+  }
+
+  function openFamilyMomentModal() {
+    openModal(`<div class="section-head"><h3>Family Moment</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="fmForm" class="stack-sm">
+        <div><label class="field-label">Date</label><input id="fmDate" type="date" class="input-base" value="${TODAY}"/></div>
+        <div><label class="field-label">Memory note</label><textarea id="fmNote" rows="3" class="input-base" required placeholder="What made today special?"></textarea></div>
+        <div><label class="field-label">Photo name (text only, optional)</label><input id="fmPhoto" class="input-base" placeholder="e.g. sunday_dinner.jpg"/></div>
+        <button type="submit" class="btn-primary">Save moment</button>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#fmForm').onsubmit = (e) => {
+        e.preventDefault();
+        state.familyMoments.push({ id: uid(), date: m.querySelector('#fmDate').value || TODAY, note: m.querySelector('#fmNote').value.trim(), photoName: m.querySelector('#fmPhoto').value.trim() });
+        saveState(); closeModal(); render(); showToast('Moment saved');
+      };
+    });
+  }
+
+  function openYearEndFamilyModal() {
+    openModal(`<div class="section-head"><h3>Family Year-End Review</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      ${state.familyMoments.length ? `<div class="stack-sm">${state.familyMoments.map((fm) => `<div class="goal-card"><strong>${fmtDateNice(fm.date)} ${fromKey(fm.date).getFullYear()}</strong><p class="body-text">${esc(fm.note)}</p>${fm.photoName ? `<p class="muted">Photo: ${esc(fm.photoName)}</p>` : ''}</div>`).join('')}</div>` : '<p class="muted">No moments logged yet this year.</p>'}`, (m) => { m.querySelector('#closeM').onclick = closeModal; });
+  }
+
+  function openReviewModal(type) {
+    openModal(`<div class="section-head"><h3>${type === 'monthly' ? 'Monthly' : 'Weekly'} Review</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="rvForm" class="stack-sm">
+        <div><label class="field-label">Wins</label><textarea id="rvW" rows="2" class="input-base" placeholder="What went well?"></textarea></div>
+        <div><label class="field-label">What drained you?</label><textarea id="rvD" rows="2" class="input-base" placeholder="Energy drains"></textarea></div>
+        <div><label class="field-label">What restored you?</label><textarea id="rvR" rows="2" class="input-base" placeholder="What recharged you"></textarea></div>
+        <div><label class="field-label">Top 3 priorities next week</label><textarea id="rvP" rows="2" class="input-base" placeholder="1. ... 2. ... 3. ..."></textarea></div>
+        <button type="submit" class="btn-primary">Save review</button>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#rvForm').onsubmit = (e) => {
+        e.preventDefault();
+        state.reviews.push({ id: uid(), type, date: TODAY, wins: m.querySelector('#rvW').value.trim(), drained: m.querySelector('#rvD').value.trim(), restored: m.querySelector('#rvR').value.trim(), priorities: m.querySelector('#rvP').value.trim() });
+        saveState(); closeModal(); render(); showToast('Review saved');
+      };
+    });
+  }
+
+  function openNameModal() {
+    openModal(`<div class="section-head"><h3>Edit Name</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="nForm" class="stack-sm">
+        <div><label class="field-label">Name</label><input id="nInp" class="input-base" required value="${esc(state.userName)}"/></div>
+        <button type="submit" class="btn-primary">Save</button>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#nForm').onsubmit = (e) => { e.preventDefault(); state.userName = m.querySelector('#nInp').value.trim() || 'Friend'; saveState(); closeModal(); render(); };
+    });
+  }
+
+  /* ── Navigation Bindings ── */
+  document.querySelectorAll('.tab-btn').forEach((b) => { b.onclick = () => { activeTab = b.dataset.tab; render(); }; });
+  document.getElementById('railLogoBtn').onclick = () => { activeTab = 'home'; render(); };
+  document.getElementById('topLogoBtn').onclick = () => { activeTab = 'home'; render(); };
   document.getElementById('railAddBtn').onclick = openQuickAdd;
   document.getElementById('fabBtn').onclick = openQuickAdd;
 
-  render(true);
+  try { if (!localStorage.getItem(WELCOME_KEY)) showWelcome(); } catch (e) { showWelcome(); }
+  render();
 })();
