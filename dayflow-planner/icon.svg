@@ -1,13 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="dfbg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#3c7a64"/>
-      <stop offset="100%" stop-color="#1e4438"/>
+    <linearGradient id="dfBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131b2b"/>
+      <stop offset="100%" stop-color="#080c12"/>
+    </linearGradient>
+    <linearGradient id="dfAccent" x1="20" y1="18" x2="108" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff6b4a"/>
+      <stop offset="55%" stop-color="#ff9e44"/>
+      <stop offset="100%" stop-color="#36d399"/>
+    </linearGradient>
+    <linearGradient id="dfWave" x1="28" y1="84" x2="100" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#36d399"/>
+      <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
   </defs>
-  <rect width="192" height="192" rx="46" fill="url(#dfbg)"/>
-  <circle cx="132" cy="58" r="18" fill="#f3c677" opacity="0.92"/>
-  <path d="M96 142V82" stroke="#f5f6f1" stroke-width="9" stroke-linecap="round"/>
-  <path d="M96 112c-20-2-32-16-30-34 18 1 30 14 30 34z" fill="#f5f6f1"/>
-  <path d="M96 102c18-3 30-17 28-34-16 2-28 16-28 34z" fill="#cce6da"/>
+  <rect width="128" height="128" rx="30" fill="url(#dfBg)"/>
+  <rect x="3" y="3" width="122" height="122" rx="27" stroke="url(#dfAccent)" stroke-opacity="0.35" stroke-width="2.5"/>
+  <!-- Outer hexagonal prism ring -->
+  <path d="M64 22L99 42v44L64 106 29 86V42L64 22z" stroke="url(#dfAccent)" stroke-width="7" stroke-linejoin="round" fill="url(#dfAccent)" fill-opacity="0.12"/>
+  <!-- Inner flowing pulse curve -->
+  <path d="M40 72C48 72 51 54 60 54s11 24 20 24c4 0 6-6 8-12" stroke="url(#dfWave)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Glowing sun node -->
+  <circle cx="88" cy="48" r="6" fill="#ff6b4a"/>
+  <circle cx="88" cy="48" r="2.6" fill="#fff"/>
 </svg>

@@ -1,122 +1,181 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="obsidian">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" id="themeColorMeta" content="#f5f6f1" />
+  <meta name="theme-color" id="themeColorMeta" content="#080c12" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="description" content="Personal life planner with pro-level dashboard graphics, blooming habits, goals, calendar, and customizable accent colors." />
-  <title>Dayflow — Personal Life Planner</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Dayflow — Bento Life OS with analytics dashboard, welcome screen, habits, focus planner, and calendar." />
+  <title>Dayflow — Bento Life OS</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <!-- Full-Screen Welcome Experience -->
+  <div id="welcomeScreen" class="welcome-overlay hidden" role="dialog" aria-modal="true" aria-label="Welcome to Dayflow">
+    <div class="welcome-card">
+      <div class="welcome-glow" aria-hidden="true"></div>
+      <div class="welcome-logo-wrap" aria-hidden="true">
+        <svg class="welcome-logo" viewBox="0 0 128 128" fill="none">
+          <defs>
+            <linearGradient id="wlAcc" x1="20" y1="18" x2="108" y2="110" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="var(--accent)"/>
+              <stop offset="100%" stop-color="var(--accent-2)"/>
+            </linearGradient>
+          </defs>
+          <rect width="128" height="128" rx="30" fill="rgba(255,255,255,0.05)" stroke="url(#wlAcc)" stroke-opacity="0.45" stroke-width="2.5"/>
+          <path d="M64 22L99 42v44L64 106 29 86V42L64 22z" stroke="url(#wlAcc)" stroke-width="7" stroke-linejoin="round" fill="url(#wlAcc)" fill-opacity="0.14"/>
+          <path d="M40 72C48 72 51 54 60 54s11 24 20 24c4 0 6-6 8-12" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="88" cy="48" r="6" fill="var(--accent)"/>
+        </svg>
+      </div>
+      <span class="welcome-badge">Dayflow 2.0 · Life OS</span>
+      <h1 class="welcome-title">Plan smarter.<br/>See every win.</h1>
+      <p class="welcome-sub">Your personal bento dashboard for daily habits, focus sessions, streaks, and clarity — crafted for Android.</p>
+
+      <div class="welcome-features">
+        <div class="wf-item">
+          <span class="wf-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19V5M10 19v-7M16 19v-4M22 19V9"/></svg></span>
+          <div><strong>Live Analytics Home</strong><span>Scrubbable graphs, radar &amp; heatmap</span></div>
+        </div>
+        <div class="wf-item">
+          <span class="wf-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg></span>
+          <div><strong>Habit &amp; Goal Streaks</strong><span>Tap to complete, earn XP &amp; milestones</span></div>
+        </div>
+        <div class="wf-item">
+          <span class="wf-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+          <div><strong>Focus &amp; Day Timeline</strong><span>Timer, swipe tasks &amp; time blocks</span></div>
+        </div>
+      </div>
+
+      <button id="welcomeStartBtn" class="welcome-cta" type="button">
+        <span>Enter Dashboard</span>
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+  </div>
+
   <div class="layout-shell">
-    <!-- Slim Left Vertical Icon Rail (Tablet & Desktop) -->
+    <!-- Slim Desktop / Tablet Icon Rail -->
     <aside class="icon-rail" aria-label="Primary navigation">
-      <button id="railLogoBtn" class="rail-brand" type="button" title="Dayflow Home" aria-label="Dayflow Home">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 22V11"/><path d="M12 14c-4-.5-7-3.5-6.5-7.5 4 .5 6.5 3.5 6.5 7.5z" fill="currentColor" fill-opacity="0.22"/><path d="M12 11c4-.8 6.5-4 6-8-4 .5-6 3.8-6 8z" fill="currentColor" fill-opacity="0.22"/>
+      <button id="railLogoBtn" class="rail-brand" type="button" title="Dayflow Dashboard" aria-label="Dayflow Dashboard">
+        <svg width="22" height="22" viewBox="0 0 128 128" fill="none">
+          <path d="M64 16L104 39v50L64 112 24 89V39L64 16z" stroke="#fff" stroke-width="10" stroke-linejoin="round" fill="rgba(255,255,255,0.12)"/>
+          <path d="M38 72c9 0 12-22 22-22s12 28 22 28c5 0 7-7 10-14" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
 
       <button id="railAddBtn" class="rail-fab" type="button" title="Quick add" aria-label="Quick add">
-        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       </button>
 
       <nav class="rail-nav" role="tablist" aria-label="Views">
-        <button class="rail-btn tab-btn" role="tab" data-tab="home" aria-selected="true" title="Home">
+        <button class="rail-btn tab-btn" role="tab" data-tab="dashboard" aria-selected="true" title="Dashboard">
           <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>
+            <path d="M4 19V5M10 19v-7M16 19v-4M22 19V9"/>
           </svg>
         </button>
-        <button class="rail-btn tab-btn" role="tab" data-tab="dashboard" aria-selected="false" title="Dashboard">
+        <button class="rail-btn tab-btn" role="tab" data-tab="habits" aria-selected="false" title="Habits &amp; Goals">
           <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>
+            <rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>
           </svg>
         </button>
         <button class="rail-btn tab-btn" role="tab" data-tab="today" aria-selected="false" title="Today">
           <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/>
+            <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
           </svg>
         </button>
         <button class="rail-btn tab-btn" role="tab" data-tab="calendar" aria-selected="false" title="Calendar">
           <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>
+            <rect x="3" y="4" width="18" height="17" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>
           </svg>
         </button>
       </nav>
 
       <div class="rail-spacer"></div>
-      <button class="rail-btn tab-btn" role="tab" data-tab="settings" aria-selected="false" title="Settings & Colors" aria-label="Settings & Colors">
+      <button class="rail-btn tab-btn" role="tab" data-tab="settings" aria-selected="false" title="Theme &amp; Settings" aria-label="Theme &amp; Settings">
         <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h.01a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v.01a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/>
         </svg>
       </button>
     </aside>
 
-    <!-- Main Scrollable Canvas -->
-    <main id="mainContent" class="main-canvas"></main>
+    <!-- Main Column -->
+    <div class="main-wrap">
+      <!-- Sleek Sticky Top Bar -->
+      <header class="topbar">
+        <button id="topLogoBtn" class="brand-lockup" type="button" aria-label="Go to Dashboard">
+          <span class="brand-dot" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 128 128" fill="none">
+              <path d="M64 16L104 39v50L64 112 24 89V39L64 16z" stroke="#fff" stroke-width="11" stroke-linejoin="round" fill="rgba(255,255,255,0.14)"/>
+              <path d="M38 72c9 0 12-22 22-22s12 28 22 28c5 0 7-7 10-14" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="brand-name">Dayflow</span>
+          <span id="topViewTag" class="top-view-tag">Dashboard</span>
+        </button>
+        <div class="topbar-actions">
+          <span id="topStreakPill" class="top-pill">🔥 0d</span>
+          <button id="topSettingsBtn" class="top-icon-btn tab-btn" role="tab" data-tab="settings" aria-selected="false" aria-label="Themes and settings" title="Themes &amp; Settings">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h.01a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v.01a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Scrollable Canvas -->
+      <main id="mainContent" class="main-canvas"></main>
+    </div>
   </div>
 
-  <!-- Android Floating Action Button -->
-  <button id="fabBtn" class="mobile-fab" type="button" aria-label="Quick add" title="Quick add">
-    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-  </button>
+  <!-- Floating Glass Pill Navigation Dock (Dashboard FIRST as Home!) -->
+  <nav class="floating-dock" role="tablist" aria-label="Mobile navigation">
+    <button class="dock-btn tab-btn" role="tab" data-tab="dashboard" aria-selected="true">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 19V5M10 19v-7M16 19v-4M22 19V9"/>
+      </svg>
+      <span>Home</span>
+    </button>
+    <button class="dock-btn tab-btn" role="tab" data-tab="habits" aria-selected="false">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>
+      </svg>
+      <span>Habits</span>
+    </button>
 
-  <!-- Android Bottom Navigation Bar (5 crisp tabs) -->
-  <nav class="bottom-nav" role="tablist" aria-label="Mobile navigation">
-    <button class="bnav-btn tab-btn" role="tab" data-tab="home" aria-selected="true">
-      <span class="bnav-pill">
-        <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>
-        </svg>
-      </span>
-      <span class="bnav-label">Home</span>
+    <button id="fabBtn" class="dock-add-btn" type="button" aria-label="Quick add" title="Quick add">
+      <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
     </button>
-    <button class="bnav-btn tab-btn" role="tab" data-tab="dashboard" aria-selected="false">
-      <span class="bnav-pill">
-        <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>
-        </svg>
-      </span>
-      <span class="bnav-label">Dash</span>
+
+    <button class="dock-btn tab-btn" role="tab" data-tab="today" aria-selected="false">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+      </svg>
+      <span>Today</span>
     </button>
-    <button class="bnav-btn tab-btn" role="tab" data-tab="today" aria-selected="false">
-      <span class="bnav-pill">
-        <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/>
-        </svg>
-      </span>
-      <span class="bnav-label">Today</span>
-    </button>
-    <button class="bnav-btn tab-btn" role="tab" data-tab="calendar" aria-selected="false">
-      <span class="bnav-pill">
-        <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>
-        </svg>
-      </span>
-      <span class="bnav-label">Calendar</span>
-    </button>
-    <button class="bnav-btn tab-btn" role="tab" data-tab="settings" aria-selected="false">
-      <span class="bnav-pill">
-        <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h.01a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v.01a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/>
-        </svg>
-      </span>
-      <span class="bnav-label">Settings</span>
+    <button class="dock-btn tab-btn" role="tab" data-tab="calendar" aria-selected="false">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="17" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>
+      </svg>
+      <span>Plan</span>
     </button>
   </nav>
 
   <!-- Bottom Sheet / Modal -->
   <div id="modalBackdrop" class="modal-backdrop hidden">
-    <div id="modalCard" class="soft-card modal-card" role="dialog" aria-modal="true"></div>
+    <div id="modalCard" class="bento-card modal-card" role="dialog" aria-modal="true"></div>
   </div>
 
-  <!-- Toast -->
+  <!-- Toast / Snackbar -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
