@@ -35,8 +35,8 @@ jobs:
       - name: Compute App Version & Build Number
         id: ver
         run: |
-          BUILD_NUM=$((GITHUB_RUN_NUMBER + 1))
-          APP_VER="2.0.${BUILD_NUM}"
+          BUILD_NUM=$((GITHUB_RUN_NUMBER + 8))
+          APP_VER="2.3.${BUILD_NUM}"
           echo "build_num=$BUILD_NUM" >> "$GITHUB_OUTPUT"
           echo "app_ver=$APP_VER" >> "$GITHUB_OUTPUT"
 
