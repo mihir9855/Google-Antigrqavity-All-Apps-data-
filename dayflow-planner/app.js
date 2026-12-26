@@ -9,10 +9,10 @@
 
   const APP_VERSION = (window.DayflowNative && typeof window.DayflowNative.getVersionName === 'function')
     ? window.DayflowNative.getVersionName()
-    : '2.2.0';
+    : '2.2.1';
   const APP_BUILD = (window.DayflowNative && typeof window.DayflowNative.getVersionCode === 'function')
-    ? Number(window.DayflowNative.getVersionCode()) || 6
-    : 6;
+    ? Number(window.DayflowNative.getVersionCode()) || 7
+    : 7;
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1149,6 +1149,80 @@
     });
   }
 
+  function fmtClockShort(hrFloat) {
+    const h = Math.floor(hrFloat), m = Math.round((hrFloat - h) * 60);
+    return `${h}:${String(m).padStart(2, '0')}`;
+  }
+  function fmtDurShort(hrs) {
+    const totalM = Math.max(0, Math.round(hrs * 60));
+    const h = Math.floor(totalM / 60), m = totalM % 60;
+    return h && m ? `${h}h ${m}m` : h ? `${h}h` : `${m}m`;
+  }
+  function renderTimelineHtml(blocks, dateKey) {
+    const sl = state.sleep[dateKey] || {};
+    const wakeMin = timeToMinutes(sl.wakeTime);
+    const bedMin = timeToMinutes(sl.bedtime);
+    const wakeHr = wakeMin !== null ? wakeMin / 60 : 8;
+    const bedHr = bedMin !== null ? bedMin / 60 : 23.25;
+
+    const items = [
+      { id: '_wake', kind: 'anchor', style: 'morning', icon: '⏰', title: 'Rise and Shine', start: wakeHr, duration: 0.5, recurring: true, done: Boolean(sl.wakeTime) },
+      ...blocks.map((b) => ({
+        id: b.id, kind: 'block', style: b.protected ? 'night' : 'block',
+        icon: b.protected ? '🛡️' : '⏱', title: b.title, start: b.start, duration: b.duration,
+        recurring: Boolean(b.recurringWeekly), protected: Boolean(b.protected), done: Boolean(b.done),
+      })),
+      { id: '_bed', kind: 'anchor', style: 'night', icon: '🌙', title: 'Wind Down', start: bedHr, duration: 0.5, recurring: true, done: Boolean(sl.bedtime) },
+    ].sort((a, b) => a.start - b.start);
+
+    const now = new Date();
+    const nowHr = dateKey === TODAY ? now.getHours() + now.getMinutes() / 60 : -1;
+
+    let out = '<div class="tl-wrap">';
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const next = items[i + 1];
+      const isNight = it.style === 'night';
+      out += `
+        <div class="tl-item">
+          <div class="tl-time">${fmtClockShort(it.start)}</div>
+          <div class="tl-rail-col"><div class="tl-node ${it.style} ${it.done ? 'done' : ''}" aria-hidden="true">${it.icon}</div></div>
+          <div class="tl-content" ${it.kind === 'anchor' ? 'data-tl-sleep="1" style="cursor:pointer;"' : ''}>
+            <div class="tl-meta"><span>${fmtRange(it.start, it.duration)}</span>${it.recurring ? '<span title="Repeats">↻</span>' : ''}${it.protected ? '<span>· Protected</span>' : ''}</div>
+            <div class="tl-title ${it.done ? 'done' : ''}">${esc(it.title)}</div>
+          </div>
+          <div class="tl-actions">
+            ${it.kind === 'block' ? `<button type="button" class="icon-btn danger" data-bdel="${it.id}" aria-label="Delete block">×</button>` : ''}
+            <button type="button" class="tl-ring-btn" ${it.kind === 'block' ? `data-btog="${it.id}"` : 'data-tl-sleep="1"'} aria-label="Toggle ${esc(it.title)}">
+              <span class="tl-ring ${isNight ? 'night' : ''} ${it.done ? 'done' : ''}">${it.done ? '✓' : ''}</span>
+            </button>
+          </div>
+        </div>`;
+
+      if (next) {
+        const gapStart = it.start + it.duration;
+        const gapHrs = next.start - gapStart;
+        if (gapHrs >= 0.4) {
+          const hasNow = nowHr >= gapStart && nowHr <= next.start;
+          const timeLbl = hasNow ? fmtClockShort(nowHr) : fmtClockShort(gapStart);
+          const remHrs = hasNow ? (next.start - nowHr) : gapHrs;
+          const suggested = Math.max(6, Math.min(23, Math.floor(hasNow ? nowHr + 0.25 : gapStart)));
+          out += `
+            <div class="tl-gap">
+              <div class="tl-time ${hasNow ? 'now' : ''}">${timeLbl}</div>
+              <div class="tl-rail-col"><div class="tl-line ${hasNow ? 'active' : ''}"></div></div>
+              <div class="tl-gap-body">
+                <div class="tl-gap-txt">Free <strong>${fmtDurShort(remHrs)}</strong>${hasNow ? ', next approaching.' : ''}</div>
+                <button type="button" class="tl-add-pill" data-tl-add="${suggested}">+ Add Task</button>
+              </div>
+            </div>`;
+        }
+      }
+    }
+    out += '</div>';
+    return out;
+  }
+
   /* ── 4. TODAY (Focus Timer, Tasks, Learning Log, Sleep, Time Blocks) ── */
   function renderToday(c) {
     const week = Array.from({ length: 7 }, (_, i) => addDays(getMonday(selectedDate), i));
@@ -1164,7 +1238,7 @@
     c.innerHTML = `
       <section class="bento-card card-pad">
         <div class="section-head"><h2>Today</h2><span class="muted">${fmtDateLong(selectedDate)}</span></div>
-        <div class="week-strip">${week.map((d, i) => `<button type="button" class="week-day-pill ${d === selectedDate ? 'selected' : ''}" data-dpick="${d}"><span class="wd-name">${names[i]}</span><span class="wd-num tabular">${fromKey(d).getDate()}</span></button>`).join('')}</div>
+        <div class="week-strip">${week.map((d, i) => `<button type="button" class="week-day-pill ${d === selectedDate ? 'selected' : ''}" data-dpick="${d}"><span class="wd-name">${names[i]}</span><span class="wd-num tabular">${fromKey(d).getDate()}</span><span class="tl-mini-dots" aria-hidden="true"><span class="tl-mini-dot" style="background:${d === selectedDate ? 'rgba(255,255,255,0.9)' : 'var(--accent)'};"></span><span class="tl-mini-dot" style="background:${d === selectedDate ? 'rgba(255,255,255,0.65)' : 'var(--accent-2)'};"></span></span></button>`).join('')}</div>
       </section>
 
       <div class="plan-grid">
@@ -1248,15 +1322,11 @@
         </div>
 
         <section class="bento-card card-pad">
-          <div class="section-head"><h3>Time Blocks</h3><button type="button" id="addBlkBtn" class="btn-primary">+ Block</button></div>
-          <div>${HOURS.map((hr) => {
-            const here = blocks.filter((b) => Math.floor(b.start) === hr);
-            return `<div class="time-slot" data-slot="${hr}"><div class="time-label">${fmtHour(hr)}</div><div class="time-body">${here.map((b) => `
-              <div class="block-card ${b.protected ? 'protected' : ''}" data-blk="${b.id}">
-                <div><strong>${esc(b.title)}${b.protected ? ' · Protected' : ''}</strong><div class="muted">${fmtRange(b.start, b.duration)}</div></div>
-                <button type="button" class="icon-btn danger" data-bdel="${b.id}" aria-label="Delete block">×</button>
-              </div>`).join('')}</div></div>`;
-          }).join('')}</div>
+          <div class="section-head">
+            <div><p class="eyebrow">Visual Schedule</p><h3>Timeline</h3></div>
+            <button type="button" id="addBlkBtn" class="btn-primary">+ Block</button>
+          </div>
+          ${renderTimelineHtml(blocks, selectedDate)}
         </section>
       </div>
     `;
@@ -1319,7 +1389,14 @@
     };
     c.querySelector('#noteArea').oninput = (e) => { state.notes[selectedDate] = e.target.value; saveState(); c.querySelector('#noteHint').textContent = 'Saved'; };
     c.querySelector('#addBlkBtn').onclick = () => openBlockModal(9);
-    c.querySelectorAll('[data-slot]').forEach((sl) => { sl.onclick = (e) => { if (!e.target.closest('[data-blk]')) openBlockModal(Number(sl.dataset.slot)); }; });
+    c.querySelectorAll('[data-tl-add]').forEach((b) => { b.onclick = () => openBlockModal(Number(b.dataset.tlAdd)); });
+    c.querySelectorAll('[data-tl-sleep]').forEach((el) => { el.onclick = openSleepModal; });
+    c.querySelectorAll('[data-btog]').forEach((b) => {
+      b.onclick = () => {
+        const blk = state.blocks.find((x) => x.id === b.dataset.btog);
+        if (blk) { blk.done = !blk.done; saveState(); render(); }
+      };
+    });
     c.querySelectorAll('[data-bdel]').forEach((b) => {
       b.onclick = (e) => { e.stopPropagation(); state.blocks = state.blocks.filter((x) => x.id !== b.dataset.bdel); saveState(); render(); showToast('Block removed'); };
     });
