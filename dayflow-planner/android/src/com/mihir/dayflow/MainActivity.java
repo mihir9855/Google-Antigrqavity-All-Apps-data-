@@ -32,17 +32,6 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getWindow().setStatusBarColor(Color.BLACK);
-        getWindow().setNavigationBarColor(Color.BLACK);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            android.view.WindowInsetsController ctrl = getWindow().getInsetsController();
-            if (ctrl != null) {
-                ctrl.setSystemBarsAppearance(0,
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
-            }
-        }
-
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         webView = new WebView(this);
@@ -52,28 +41,46 @@ public class MainActivity extends Activity {
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        // Keep WebView safely inside system status bar and navigation bar (adapts dynamically on Galaxy S24 FE / Android 7-16)
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            int left = 0, top = 0, right = 0, bottom = 0;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                android.graphics.Insets bars = insets.getInsets(
-                    android.view.WindowInsets.Type.systemBars()
-                    | android.view.WindowInsets.Type.displayCutout()
-                    | android.view.WindowInsets.Type.ime()
-                );
-                left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
-            } else {
-                left = insets.getSystemWindowInsetLeft();
-                top = insets.getSystemWindowInsetTop();
-                right = insets.getSystemWindowInsetRight();
-                bottom = insets.getSystemWindowInsetBottom();
-            }
-            v.setPadding(left, top, right, bottom);
-            return android.view.WindowInsets.CONSUMED;
-        });
-
         setContentView(root);
-        root.requestApplyInsets();
+
+        // Keep WebView safely inside black status bar and navigation bar (Android 7-16 / Samsung One UI)
+        try {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                int left = 0, top = 0, right = 0, bottom = 0;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    android.graphics.Insets bars = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars()
+                        | android.view.WindowInsets.Type.displayCutout()
+                        | android.view.WindowInsets.Type.ime()
+                    );
+                    left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
+                } else {
+                    left = insets.getSystemWindowInsetLeft();
+                    top = insets.getSystemWindowInsetTop();
+                    right = insets.getSystemWindowInsetRight();
+                    bottom = insets.getSystemWindowInsetBottom();
+                }
+                v.setPadding(left, top, right, bottom);
+                return insets;
+            });
+            root.requestApplyInsets();
+        } catch (Throwable ignored) {}
+
+        // Apply black system bars + white icons AFTER DecorView is attached (prevents Android 11-16 NPE crash)
+        root.post(() -> {
+            try {
+                getWindow().setStatusBarColor(Color.BLACK);
+                getWindow().setNavigationBarColor(Color.BLACK);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    android.view.WindowInsetsController ctrl = getWindow().getInsetsController();
+                    if (ctrl != null) {
+                        ctrl.setSystemBarsAppearance(0,
+                            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        });
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
@@ -90,13 +97,15 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient());
         webView.addJavascriptInterface(new DayflowBridge(), "DayflowNative");
 
-        registerDownloadReceiver();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                this::handleAndroidBack
-            );
-        }
+        try { registerDownloadReceiver(); } catch (Throwable ignored) {}
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    this::handleAndroidBack
+                );
+            }
+        } catch (Throwable ignored) {}
         webView.loadUrl("file:///android_asset/www/index.html");
     }
 
