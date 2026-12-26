@@ -1397,45 +1397,65 @@
   }
 
   function renderPlan(c) {
-    const week = Array.from({ length: 7 }, (_, i) => addDays(getMonday(selectedDate), i));
+    if (planView === 'week') planView = 'month';
     const dayBlocks = blocksForDate(selectedDate);
     let body = '';
-    if (planView === 'week') {
-      body = `
-        <section class="bento-card card-pad">
-          <div class="section-head"><h3>Week</h3><button type="button" id="exportIcsBtn" class="btn-soft">Export .ics</button></div>
-          <div class="week-plan-grid">
-            ${week.map((d) => {
-              const dt = fromKey(d);
-              const hCnt = state.habits.filter((h) => h.log && h.log[d]).length;
-              const tCnt = state.tasks.filter((t) => t.date === d || t.dueDate === d).length;
-              const bCnt = blocksForDate(d).length;
-              return `<button type="button" class="wday-card ${d === selectedDate ? 'selected' : ''}" data-pday="${d}">
-                <span class="eyebrow">${DAY_NAMES[dt.getDay()]}</span>
-                <strong class="tabular" style="font-size:18px;">${dt.getDate()}</strong>
-                <span class="muted">${hCnt}H · ${tCnt}T · ${bCnt}B</span>
-              </button>`;
-            }).join('')}
-          </div>
-        </section>
-        <section class="bento-card card-pad">
-          <div class="section-head">
-            <div><p class="eyebrow">${fmtDateLong(selectedDate)}</p><h3>Time blocks</h3></div>
-            <button type="button" id="addBlkBtn" class="btn-primary">+ Block</button>
-          </div>
-          ${renderTimelineHtml(dayBlocks, selectedDate)}
-        </section>`;
-    } else if (planView === 'month') {
+    if (planView === 'month') {
       const y = calendarMonth.getFullYear(), m = calendarMonth.getMonth(), first = new Date(y, m, 1);
       const off = (first.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate();
       const cells = [...Array(off).fill(null), ...Array.from({ length: dim }, (_, i) => toKey(new Date(y, m, i + 1)))];
+
+      const selHabits = state.habits.filter((h) => h.log && h.log[selectedDate]);
+      const selTasks = state.tasks.filter((t) => t.date === selectedDate || t.dueDate === selectedDate);
+      const selMood = state.moods && state.moods[selectedDate];
+      const selDt = fromKey(selectedDate);
+
       body = `
+        <section class="bento-card card-pad plan-day-card">
+          <div class="section-head">
+            <div class="plan-day-head">
+              <p class="eyebrow">${selectedDate === TODAY ? 'Today · ' : ''}${DAY_NAMES[selDt.getDay()]}</p>
+              <h3>${fmtDateLong(selectedDate)}</h3>
+            </div>
+            <div class="btn-group">
+              <button type="button" id="exportIcsBtn" class="btn-soft">Export .ics</button>
+              <button type="button" id="addBlkBtn" class="btn-primary">+ Block</button>
+            </div>
+          </div>
+
+          <div class="plan-day-summary">
+            <span class="cat-pill"><span class="cat-dot" style="background:var(--cat-health);"></span>${selHabits.length} ${selHabits.length === 1 ? 'habit' : 'habits'}</span>
+            <span class="cat-pill"><span class="cat-dot" style="background:var(--cat-growth);"></span>${selTasks.length} ${selTasks.length === 1 ? 'task' : 'tasks'}</span>
+            <span class="cat-pill"><span class="cat-dot" style="background:var(--cat-mind);"></span>${dayBlocks.length} ${dayBlocks.length === 1 ? 'block' : 'blocks'}</span>
+            ${selMood && selMood.score ? `<span class="cat-pill">${MOOD_META[selMood.score - 1].face} ${MOOD_META[selMood.score - 1].label}</span>` : ''}
+          </div>
+
+          ${selHabits.length ? `<div class="plan-subsec">
+            <p class="eyebrow">Completed habits</p>
+            <div class="plan-chip-row">${selHabits.map((h) => `<span class="plan-act-chip"><span class="cat-dot" style="background:${CAT_VARS[h.category] || CAT_VARS.Health};"></span>${esc(h.name)}</span>`).join('')}</div>
+          </div>` : ''}
+
+          ${selTasks.length ? `<div class="plan-subsec">
+            <p class="eyebrow">Tasks</p>
+            <div class="plan-task-list">${selTasks.map((t) => `<div class="plan-task-row ${t.done ? 'done' : ''}"><span class="plan-task-check">${t.done ? '✓' : '○'}</span><span>${esc(t.text || t.title || '')}</span></div>`).join('')}</div>
+          </div>` : ''}
+
+          <div class="plan-subsec">
+            <p class="eyebrow">Day timeline</p>
+            ${renderTimelineHtml(dayBlocks, selectedDate)}
+          </div>
+        </section>
+
         <section class="bento-card card-pad">
-          <div class="section-head"><h3>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
-            <div class="btn-group"><button type="button" id="prevMo" class="btn-soft">Prev</button><button type="button" id="nextMo" class="btn-soft">Next</button></div>
+          <div class="section-head">
+            <h3>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
+            <div class="btn-group">
+              <button type="button" id="prevMo" class="btn-soft">Prev</button>
+              <button type="button" id="nextMo" class="btn-soft">Next</button>
+            </div>
           </div>
           <div class="cal-weekdays">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d) => `<div>${d}</div>`).join('')}</div>
-          <div class="cal-days">${cells.map((k) => k ? `<button type="button" class="cal-day ${k === selectedDate ? 'selected' : ''} ${k === TODAY ? 'today' : ''}" data-pday="${k}"><span class="tabular" style="font-size:13px;font-weight:700;">${fromKey(k).getDate()}</span><span class="dot-row">${state.habits.some((h) => h.log && h.log[k]) ? '<span class="mini-dot" style="background:var(--cat-health);"></span>' : ''}${state.tasks.some((t) => t.date === k) ? '<span class="mini-dot" style="background:var(--cat-growth);"></span>' : ''}</span></button>` : '<div></div>').join('')}</div>
+          <div class="cal-days">${cells.map((k) => k ? `<button type="button" class="cal-day ${k === selectedDate ? 'selected' : ''} ${k === TODAY ? 'today' : ''}" data-pday="${k}"><span class="tabular" style="font-size:13px;font-weight:700;">${fromKey(k).getDate()}</span><span class="dot-row">${state.habits.some((h) => h.log && h.log[k]) ? '<span class="mini-dot" style="background:var(--cat-health);"></span>' : ''}${state.tasks.some((t) => t.date === k || t.dueDate === k) ? '<span class="mini-dot" style="background:var(--cat-growth);"></span>' : ''}${blocksForDate(k).length ? '<span class="mini-dot" style="background:var(--cat-mind);"></span>' : ''}</span></button>` : '<div></div>').join('')}</div>
         </section>`;
     } else if (planView === 'workshop') {
       const ws = state.workshop;
@@ -1476,7 +1496,7 @@
 
     c.innerHTML = `
       <div class="seg-bar">
-        ${[['week','Week'],['month','Month'],['workshop','Workshop'],['family','Family']].map(([id, l]) => `<button type="button" class="seg-btn ${planView === id ? 'active' : ''}" data-pv="${id}">${l}</button>`).join('')}
+        ${[['month','Month'],['workshop','Workshop'],['family','Family']].map(([id, l]) => `<button type="button" class="seg-btn ${planView === id ? 'active' : ''}" data-pv="${id}">${l}</button>`).join('')}
       </div>
       ${body}
     `;
@@ -2060,7 +2080,7 @@
         }
         selectedDate = targetDate;
         scheduleBlockAlerts(obj);
-        saveState(); closeModal(); planView = 'week'; activeTab = 'plan'; render();
+        saveState(); closeModal(); planView = 'month'; activeTab = 'plan'; render();
         showToast(isEdit ? 'Task updated' : 'Task scheduled');
       };
     });
