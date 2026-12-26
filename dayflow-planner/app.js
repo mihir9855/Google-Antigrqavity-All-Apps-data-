@@ -2,6 +2,22 @@
   const STORAGE_KEY = 'dayflow_original_v3';
   const SETTINGS_KEY = 'dayflow_v2_settings';
   const WELCOME_KEY = 'dayflow_v2_welcomed';
+  const UPDATE_URL_KEY = 'dayflow_update_url';
+  const DEFAULT_UPDATE_URL = 'https://github.com/mihir9855/Google-Antigrqavity-All-Apps-data-/releases/download/dayflow-latest/version.json';
+  const APP_VERSION = (window.DayflowNative && typeof window.DayflowNative.getVersionName === 'function')
+    ? window.DayflowNative.getVersionName()
+    : '2.0.1';
+  const APP_BUILD = (window.DayflowNative && typeof window.DayflowNative.getVersionCode === 'function')
+    ? Number(window.DayflowNative.getVersionCode()) || 1
+    : 1;
+  let updateState = { status: 'idle', msg: 'Ready to check for updates', latest: null };
+
+  function getUpdateUrl() {
+    try { return localStorage.getItem(UPDATE_URL_KEY) || DEFAULT_UPDATE_URL; } catch (e) { return DEFAULT_UPDATE_URL; }
+  }
+  function setUpdateUrl(u) {
+    try { localStorage.setItem(UPDATE_URL_KEY, u || DEFAULT_UPDATE_URL); } catch (e) {}
+  }
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -812,6 +828,36 @@
       </section>
 
       <section class="bento-card card-pad ${s(4)}">
+        <div class="section-head">
+          <div class="title-with-icon">
+            <span class="chart-head-icon" style="color:var(--accent-2);background:color-mix(in srgb,var(--accent-2) 16%,transparent);">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </span>
+            <div><p class="eyebrow">${window.DayflowNative ? 'Android APK Native' : 'Web / PWA'}</p><h3>App Updates</h3></div>
+          </div>
+          <span class="scrub-readout tabular">v${esc(APP_VERSION)} · #${APP_BUILD}</span>
+        </div>
+        <p class="muted" id="updStatusMsg">${esc(updateState.msg)}</p>
+        ${updateState.status === 'available' && updateState.latest ? `
+          <div class="goal-card" style="border-color:color-mix(in srgb,var(--accent-2) 45%,transparent);background:color-mix(in srgb,var(--accent-2) 10%,var(--surface-2));">
+            <div class="goal-top">
+              <div><p class="goal-title">Dayflow v${esc(updateState.latest.version)} (Build ${esc(updateState.latest.build)})</p><p class="goal-sub">${esc(updateState.latest.notes || 'New features, fixes, and polish.')}</p></div>
+            </div>
+            <button type="button" id="installUpdBtn" class="btn-primary" style="width:100%;">Download &amp; Install APK</button>
+          </div>
+        ` : ''}
+        <div class="btn-group">
+          <button type="button" id="checkUpdBtn" class="btn-primary">${updateState.status === 'checking' ? 'Checking...' : 'Check for Updates'}</button>
+          <button type="button" id="toggleUpdUrlBtn" class="btn-soft">Update URL</button>
+        </div>
+        <div id="updUrlWrap" class="hidden stack-sm" style="margin-top:4px;">
+          <label class="field-label" for="updUrlInp">Update Manifest URL (version.json)</label>
+          <input id="updUrlInp" type="url" class="input-base" value="${esc(getUpdateUrl())}" placeholder="https://.../version.json"/>
+          <button type="button" id="saveUpdUrlBtn" class="btn-soft">Save URL</button>
+        </div>
+      </section>
+
+      <section class="bento-card card-pad ${s(5)}">
         <div class="section-head"><h3>Profile &amp; Data</h3><button type="button" id="previewWelcomeBtn" class="btn-soft">Welcome Screen</button></div>
         <div class="btn-group">
           <button type="button" id="editProfBtn" class="btn-soft">Edit Name</button>
@@ -829,6 +875,41 @@
     c.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => { const k = b.dataset.gfx; settings.graphics[k] = !settings.graphics[k]; applySettings(); render(); }; });
     c.querySelectorAll('[data-font]').forEach((b) => { b.onclick = () => { settings.font = b.dataset.font; applySettings(); render(); }; });
     c.querySelectorAll('[data-dens]').forEach((b) => { b.onclick = () => { settings.density = b.dataset.dens; applySettings(); render(); }; });
+    c.querySelector('#toggleUpdUrlBtn').onclick = () => { c.querySelector('#updUrlWrap').classList.toggle('hidden'); };
+    c.querySelector('#saveUpdUrlBtn').onclick = () => { setUpdateUrl(c.querySelector('#updUrlInp').value.trim()); showToast('Update URL saved'); };
+    c.querySelector('#checkUpdBtn').onclick = async () => {
+      updateState = { status: 'checking', msg: 'Checking release server...', latest: null };
+      render();
+      try {
+        const res = await fetch(`${getUpdateUrl()}?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const remoteBuild = Number(data.build || 0);
+        if (remoteBuild > APP_BUILD && data.apkUrl) {
+          updateState = { status: 'available', msg: 'New update ready to install!', latest: data };
+          showToast(`Update v${data.version} available!`);
+        } else {
+          updateState = { status: 'latest', msg: `You're on the latest version (v${APP_VERSION}, #${APP_BUILD}).`, latest: null };
+          showToast('Up to date');
+        }
+      } catch (err) {
+        updateState = { status: 'error', msg: 'No published update found yet. Push to GitHub to publish dayflow-latest, or check your connection.', latest: null };
+      }
+      render();
+    };
+    const instBtn = c.querySelector('#installUpdBtn');
+    if (instBtn && updateState.latest?.apkUrl) {
+      instBtn.onclick = () => {
+        const apkUrl = updateState.latest.apkUrl;
+        if (window.DayflowNative && typeof window.DayflowNative.downloadAndInstallApk === 'function') {
+          window.DayflowNative.downloadAndInstallApk(apkUrl);
+          showToast('Downloading APK...');
+        } else {
+          window.open(apkUrl, '_blank', 'noopener');
+          showToast('Opening APK download...');
+        }
+      };
+    }
     c.querySelector('#previewWelcomeBtn').onclick = showWelcome;
     c.querySelector('#editProfBtn').onclick = openNameModal;
     c.querySelector('#exportBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })); a.download = `dayflow-backup-${TODAY}.json`; a.click(); showToast('Backup exported'); };

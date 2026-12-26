@@ -1,0 +1,83 @@
+name: Build Dayflow Android APK
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'dayflow-planner/**'
+      - '.github/workflows/build-dayflow-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Prepare Android SDK
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          fi
+
+      - name: Compute App Version & Build Number
+        id: ver
+        run: |
+          BUILD_NUM=$((GITHUB_RUN_NUMBER + 1))
+          APP_VER="2.0.${BUILD_NUM}"
+          echo "build_num=$BUILD_NUM" >> "$GITHUB_OUTPUT"
+          echo "app_ver=$APP_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build Signed Dayflow APK
+        env:
+          DAYFLOW_VERSION_CODE: ${{ steps.ver.outputs.build_num }}
+          DAYFLOW_VERSION_NAME: ${{ steps.ver.outputs.app_ver }}
+        run: |
+          chmod +x dayflow-planner/android/build-apk.sh
+          dayflow-planner/android/build-apk.sh "$PWD/Dayflow.apk"
+
+      - name: Generate version.json
+        env:
+          APP_VER: ${{ steps.ver.outputs.app_ver }}
+          BUILD_NUM: ${{ steps.ver.outputs.build_num }}
+        run: |
+          printf '{"version":"%s","build":%s,"apkUrl":"https://github.com/%s/releases/download/dayflow-latest/Dayflow.apk","notes":"Latest Dayflow Android build."}\n' \
+            "$APP_VER" "$BUILD_NUM" "${{ github.repository }}" > version.json
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dayflow-apk
+          path: |
+            Dayflow.apk
+            version.json
+          if-no-files-found: error
+
+      - name: Publish Direct APK Release (dayflow-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VER: ${{ steps.ver.outputs.app_ver }}
+          BUILD_NUM: ${{ steps.ver.outputs.build_num }}
+        run: |
+          TITLE="Dayflow v${APP_VER} (Build ${BUILD_NUM})"
+          NOTES="In-app APK update release for Dayflow."
+          if gh release view dayflow-latest >/dev/null 2>&1; then
+            gh release upload dayflow-latest Dayflow.apk version.json --clobber
+            gh release edit dayflow-latest --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create dayflow-latest Dayflow.apk version.json \
+              --title "$TITLE" \
+              --notes "$NOTES"
+          fi
