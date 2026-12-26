@@ -9,10 +9,10 @@
 
   const APP_VERSION = (window.DayflowNative && typeof window.DayflowNative.getVersionName === 'function')
     ? window.DayflowNative.getVersionName()
-    : '2.1.1';
+    : '2.1.2';
   const APP_BUILD = (window.DayflowNative && typeof window.DayflowNative.getVersionCode === 'function')
-    ? Number(window.DayflowNative.getVersionCode()) || 4
-    : 4;
+    ? Number(window.DayflowNative.getVersionCode()) || 5
+    : 5;
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1062,13 +1062,14 @@
           const linkedNames = (g.linkedHabitIds || []).map((id) => state.habits.find((h) => h.id === id)?.name).filter(Boolean);
           return `<div class="goal-card">
             <div class="goal-top">
-              <div>
+              <div class="goal-meta">
                 <p class="goal-title">${esc(g.title)}</p>
-                <p class="muted tabular">${g.current} / ${g.target} ${esc(g.unit)} (${pct}%) · Due ${esc(g.deadline || '2027-12-31')}</p>
+                <p class="muted tabular">${g.current} / ${g.target} ${esc(g.unit)} (${pct}%)</p>
+                <p class="muted tabular goal-date">Due ${esc(g.deadline || '2027-12-31')}</p>
                 ${linkedNames.length ? `<p class="muted">Linked: ${esc(linkedNames.join(', '))}</p>` : ''}
               </div>
-              <div class="btn-group">
-                <button type="button" class="btn-soft" data-ginc="${g.id}">+1</button>
+              <div class="goal-actions">
+                <button type="button" class="btn-soft" style="padding:0 12px;" data-ginc="${g.id}">+1</button>
                 <button type="button" class="icon-btn" data-gedit="${g.id}" aria-label="Edit goal">✎</button>
               </div>
             </div>
