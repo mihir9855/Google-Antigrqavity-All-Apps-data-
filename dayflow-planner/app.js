@@ -9,10 +9,10 @@
 
   const APP_VERSION = (window.DayflowNative && typeof window.DayflowNative.getVersionName === 'function')
     ? window.DayflowNative.getVersionName()
-    : '2.1.0';
+    : '2.1.1';
   const APP_BUILD = (window.DayflowNative && typeof window.DayflowNative.getVersionCode === 'function')
-    ? Number(window.DayflowNative.getVersionCode()) || 3
-    : 3;
+    ? Number(window.DayflowNative.getVersionCode()) || 4
+    : 4;
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -160,8 +160,8 @@
       workshop: defaultWorkshop(),
       familyMoments: [],
       reviews: [],
-      timer: { mode: 'focus', durationSec: 25 * 60, remainingSec: 25 * 60, running: false, endAt: null, linkedGoalId: '' },
-      reminders: { morningEnabled: false, morningTime: '08:00', eveningEnabled: false, eveningTime: '20:30' },
+      timer: { mode: 'focus', focusMinutes: 25, breakMinutes: 5, durationSec: 25 * 60, remainingSec: 25 * 60, running: false, endAt: null, linkedGoalId: '' },
+      reminders: { morningEnabled: false, morningTime: '08:00', eveningEnabled: false, eveningTime: '20:30', focusAlert: true, streakNudge: false },
       lastBackupDate: '',
     };
   }
@@ -424,9 +424,31 @@
       t.remainingSec = t.durationSec;
       saveState();
       if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      triggerFocusAlert(t.mode === 'focus' ? 'Focus session complete!' : 'Break finished — ready to focus?');
       if (activeTab === 'today') render();
       if (t.mode === 'focus') openFocusCompleteModal(Math.round(t.durationSec / 60));
       else showToast('Break finished');
+    }
+  }
+
+  function triggerFocusAlert(body) {
+    if (!state.reminders || state.reminders.focusAlert === false) return;
+    try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) {}
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        const ctx = new AC();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.value = 528;
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.45);
+      }
+    } catch (e) {}
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('Dayflow', { body }); } catch (e) {}
     }
   }
 
@@ -1190,9 +1212,21 @@
       }
       saveState(); ensureTimerLoop(); render();
     };
+    c.querySelector('#pomoEditBtn').onclick = openTimerEditModal;
+    c.querySelectorAll('[data-pmin]').forEach((b) => {
+      b.onclick = () => {
+        const mins = Number(b.dataset.pmin);
+        t.mode = 'focus'; t.focusMinutes = mins;
+        t.durationSec = mins * 60; t.remainingSec = mins * 60;
+        t.running = false; t.endAt = null;
+        saveState(); ensureTimerLoop(); render();
+        showToast(`Focus set to ${mins} min`);
+      };
+    });
     c.querySelector('#pomoMode').onclick = () => {
       t.mode = t.mode === 'focus' ? 'break' : 'focus';
-      t.durationSec = t.mode === 'focus' ? 25 * 60 : 5 * 60;
+      const mins = t.mode === 'focus' ? (Number(t.focusMinutes) || 25) : (Number(t.breakMinutes) || 5);
+      t.durationSec = mins * 60;
       t.remainingSec = t.durationSec; t.running = false; t.endAt = null;
       saveState(); ensureTimerLoop(); render();
     };
@@ -1406,12 +1440,31 @@
       </section>
 
       <section class="bento-card card-pad">
-        <div class="section-head"><h3>Reminders</h3><span class="muted">Optional</span></div>
+        <div class="section-head">
+          <h3>Notifications &amp; Reminders</h3>
+          <span class="cat-pill" id="notifStatusPill">${window.DayflowNative ? 'Android' : ('Notification' in window ? (Notification.permission === 'granted' ? 'Allowed' : Notification.permission === 'denied' ? 'Blocked' : 'Off') : 'Unavailable')}</span>
+        </div>
+        <button type="button" id="toggleMornRem" class="toggle-row ${r.morningEnabled ? 'on' : ''}">
+          <span>Morning plan reminder</span><span class="toggle-switch" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="toggleEveRem" class="toggle-row ${r.eveningEnabled ? 'on' : ''}">
+          <span>Evening mood &amp; habit check-in</span><span class="toggle-switch" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="toggleFocusAlert" class="toggle-row ${r.focusAlert !== false ? 'on' : ''}">
+          <span>Focus timer alert (chime &amp; vibrate)</span><span class="toggle-switch" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="toggleStreakNudge" class="toggle-row ${r.streakNudge ? 'on' : ''}">
+          <span>Habit streak nudge</span><span class="toggle-switch" aria-hidden="true"></span>
+        </button>
         <div class="form-row-2">
           <div><label class="field-label" for="remMorn">Morning time</label><input id="remMorn" type="time" class="input-base" value="${esc(r.morningTime)}"/></div>
-          <div><label class="field-label" for="remEve">Evening check-in</label><input id="remEve" type="time" class="input-base" value="${esc(r.eveningTime)}"/></div>
+          <div><label class="field-label" for="remEve">Evening time</label><input id="remEve" type="time" class="input-base" value="${esc(r.eveningTime)}"/></div>
         </div>
-        <button type="button" id="saveRemBtn" class="btn-soft">Save reminders</button>
+        <div class="btn-group">
+          <button type="button" id="saveRemBtn" class="btn-primary">Save notifications</button>
+          <button type="button" id="enableNotifBtn" class="btn-soft">Enable</button>
+          <button type="button" id="testNotifBtn" class="btn-soft">Test alert</button>
+        </div>
       </section>
 
       <section class="bento-card card-pad">
@@ -1450,14 +1503,31 @@
 
     c.querySelectorAll('[data-th]').forEach((b) => { b.onclick = () => { settings.theme = b.dataset.th; applySettings(); render(); }; });
     c.querySelector('#calmToggleBtn').onclick = () => { settings.calm = !settings.calm; applySettings(); render(); };
+    c.querySelector('#toggleMornRem').onclick = () => { state.reminders.morningEnabled = !state.reminders.morningEnabled; saveState(); render(); };
+    c.querySelector('#toggleEveRem').onclick = () => { state.reminders.eveningEnabled = !state.reminders.eveningEnabled; saveState(); render(); };
+    c.querySelector('#toggleFocusAlert').onclick = () => { state.reminders.focusAlert = state.reminders.focusAlert === false ? true : false; saveState(); render(); };
+    c.querySelector('#toggleStreakNudge').onclick = () => { state.reminders.streakNudge = !state.reminders.streakNudge; saveState(); render(); };
+    c.querySelector('#enableNotifBtn').onclick = async () => {
+      if ('Notification' in window) {
+        try { const perm = await Notification.requestPermission(); showToast(perm === 'granted' ? 'Notifications enabled' : 'Permission not granted'); } catch (e) {}
+        render();
+      } else {
+        showToast('Notifications not supported in this browser');
+      }
+    };
+    c.querySelector('#testNotifBtn').onclick = () => {
+      triggerFocusAlert('Test notification from Dayflow');
+      showToast('Test alert sent');
+    };
     c.querySelector('#saveRemBtn').onclick = () => {
       state.reminders.morningTime = c.querySelector('#remMorn').value || '08:00';
       state.reminders.eveningTime = c.querySelector('#remEve').value || '20:30';
-      state.reminders.morningEnabled = true; state.reminders.eveningEnabled = true;
       saveState();
-      const ok1 = scheduleReminderBridge('Time for your morning plan', state.reminders.morningTime);
-      scheduleReminderBridge('Evening mood & habit check-in', state.reminders.eveningTime);
-      showToast(ok1 ? 'Reminders scheduled' : 'Reminder times saved');
+      let scheduled = false;
+      if (state.reminders.morningEnabled) scheduled = scheduleReminderBridge('Time for your morning plan', state.reminders.morningTime) || scheduled;
+      if (state.reminders.eveningEnabled) scheduled = scheduleReminderBridge('Evening mood & habit check-in', state.reminders.eveningTime) || scheduled;
+      if (state.reminders.streakNudge) scheduled = scheduleReminderBridge('Keep your Dayflow streak alive', state.reminders.eveningTime) || scheduled;
+      showToast(scheduled ? 'Notifications scheduled' : 'Notification settings saved');
     };
     c.querySelector('#saveUpdUrlBtn').onclick = () => { setUpdateUrl(c.querySelector('#updUrlInp').value.trim()); showToast('URL saved'); };
     c.querySelector('#checkUpdBtn').onclick = async () => {
@@ -1695,6 +1765,31 @@
         state.learningLog.push({ id: uid(), date: TODAY, minutes: mins, takeaway: m.querySelector('#lNote').value.trim(), goalId: gid });
         if (gid) { const g = state.goals.find((x) => x.id === gid); if (g) g.current = Math.min(g.target, g.current + mins); }
         saveState(); closeModal(); render(); showToast('Learning logged');
+      };
+    });
+  }
+
+  function openTimerEditModal() {
+    const t = state.timer;
+    openModal(`<div class="section-head"><h3>Edit Focus Timer</h3><button type="button" id="closeM" class="icon-btn" aria-label="Close">×</button></div>
+      <form id="tmForm" class="stack-sm">
+        <div class="form-row-2">
+          <div><label class="field-label" for="tmFocus">Focus (minutes)</label><input id="tmFocus" type="number" min="1" max="180" class="input-base" value="${Number(t.focusMinutes) || 25}" required/></div>
+          <div><label class="field-label" for="tmBreak">Break (minutes)</label><input id="tmBreak" type="number" min="1" max="60" class="input-base" value="${Number(t.breakMinutes) || 5}" required/></div>
+        </div>
+        <button type="submit" class="btn-primary">Save timer</button>
+      </form>`, (m) => {
+      m.querySelector('#closeM').onclick = closeModal;
+      m.querySelector('#tmForm').onsubmit = (e) => {
+        e.preventDefault();
+        const fm = Math.max(1, Math.min(180, Number(m.querySelector('#tmFocus').value) || 25));
+        const bm = Math.max(1, Math.min(60, Number(m.querySelector('#tmBreak').value) || 5));
+        t.focusMinutes = fm; t.breakMinutes = bm;
+        const activeMins = t.mode === 'focus' ? fm : bm;
+        t.durationSec = activeMins * 60; t.remainingSec = t.durationSec;
+        t.running = false; t.endAt = null;
+        saveState(); ensureTimerLoop(); closeModal(); render();
+        showToast(`Focus ${fm}m · Break ${bm}m saved`);
       };
     });
   }
