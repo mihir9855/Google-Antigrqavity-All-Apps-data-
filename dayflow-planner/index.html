@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="obsidian">
+<html lang="en" data-theme="paper" data-font="sans" data-density="sharp">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" id="themeColorMeta" content="#080c12" />
+  <meta name="theme-color" id="themeColorMeta" content="#f6f4ef" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -19,48 +19,14 @@
 <body>
   <div class="ambient-glow" aria-hidden="true"></div>
 
-  <!-- Full-Screen Welcome Experience -->
+  <!-- Animated Welcome & Personalized Onboarding Wizard -->
   <div id="welcomeScreen" class="welcome-overlay hidden" role="dialog" aria-modal="true" aria-label="Welcome to Dayflow">
-    <div class="welcome-card">
-      <div class="welcome-glow" aria-hidden="true"></div>
-      <div class="welcome-logo-wrap" aria-hidden="true">
-        <svg class="welcome-logo" viewBox="0 0 128 128" fill="none">
-          <defs>
-            <linearGradient id="wlAcc" x1="20" y1="18" x2="108" y2="110" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="var(--accent)"/>
-              <stop offset="100%" stop-color="var(--accent-2)"/>
-            </linearGradient>
-          </defs>
-          <rect width="128" height="128" rx="30" fill="rgba(255,255,255,0.05)" stroke="url(#wlAcc)" stroke-opacity="0.45" stroke-width="2.5"/>
-          <path d="M64 22L99 42v44L64 106 29 86V42L64 22z" stroke="url(#wlAcc)" stroke-width="7" stroke-linejoin="round" fill="url(#wlAcc)" fill-opacity="0.14"/>
-          <path d="M40 72C48 72 51 54 60 54s11 24 20 24c4 0 6-6 8-12" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="88" cy="48" r="6" fill="var(--accent)"/>
-        </svg>
-      </div>
-      <span class="welcome-badge">Dayflow 2.0 · Life OS</span>
-      <h1 class="welcome-title">Plan smarter.<br/>See every win.</h1>
-      <p class="welcome-sub">Your personal bento dashboard for daily habits, focus sessions, streaks, and clarity — crafted for Android.</p>
-
-      <div class="welcome-features">
-        <div class="wf-item">
-          <span class="wf-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19V5M10 19v-7M16 19v-4M22 19V9"/></svg></span>
-          <div><strong>Live Analytics Home</strong><span>Scrubbable graphs, radar &amp; heatmap</span></div>
-        </div>
-        <div class="wf-item">
-          <span class="wf-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg></span>
-          <div><strong>Habit &amp; Goal Streaks</strong><span>Tap to complete, earn XP &amp; milestones</span></div>
-        </div>
-        <div class="wf-item">
-          <span class="wf-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-          <div><strong>Focus &amp; Day Timeline</strong><span>Timer, swipe tasks &amp; time blocks</span></div>
-        </div>
-      </div>
-
-      <button id="welcomeStartBtn" class="welcome-cta" type="button">
-        <span>Enter Dashboard</span>
-        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </button>
+    <div class="onboard-bg" aria-hidden="true">
+      <span class="orb orb-1"></span>
+      <span class="orb orb-2"></span>
+      <span class="orb orb-3"></span>
     </div>
+    <div id="onboardCard" class="welcome-card onboard-card"></div>
   </div>
 
   <div class="layout-shell">

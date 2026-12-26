@@ -1,15 +1,15 @@
 (function () {
-  const STORAGE_KEY = 'dayflow_original_v3';
-  const SETTINGS_KEY = 'dayflow_v2_settings';
-  const WELCOME_KEY = 'dayflow_v2_welcomed';
+  const STORAGE_KEY = 'dayflow_personal_v1';
+  const SETTINGS_KEY = 'dayflow_final_settings_v1';
+  const WELCOME_KEY = 'dayflow_personal_onboarded_v1';
   const UPDATE_URL_KEY = 'dayflow_update_url';
   const DEFAULT_UPDATE_URL = 'https://github.com/mihir9855/Google-Antigrqavity-All-Apps-data-/releases/download/dayflow-latest/version.json';
   const APP_VERSION = (window.DayflowNative && typeof window.DayflowNative.getVersionName === 'function')
     ? window.DayflowNative.getVersionName()
-    : '2.0.1';
+    : '2.0.2';
   const APP_BUILD = (window.DayflowNative && typeof window.DayflowNative.getVersionCode === 'function')
-    ? Number(window.DayflowNative.getVersionCode()) || 1
-    : 1;
+    ? Number(window.DayflowNative.getVersionCode()) || 2
+    : 2;
   let updateState = { status: 'idle', msg: 'Ready to check for updates', latest: null };
 
   function getUpdateUrl() {
@@ -23,29 +23,54 @@
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
-  // 4 Full Themes (Obsidian Dark default — completely redesigned!)
+  // Final locked palette: Cyan (#06b6d4) + Indigo (#818cf8), Paper Light & Obsidian Dark only
+  const FINAL_PRIMARY = '#06b6d4';
+  const FINAL_SECONDARY = '#818cf8';
   const THEMES = [
-    { id: 'obsidian', name: 'Obsidian', desc: 'Carbon dark', bg: '#080c12', c1: '#ff6b4a', c2: '#36d399', meta: '#080c12' },
-    { id: 'midnight', name: 'Midnight', desc: 'Deep indigo', bg: '#060b19', c1: '#6366f1', c2: '#22d3ee', meta: '#060b19' },
-    { id: 'espresso', name: 'Espresso', desc: 'Warm dark',   bg: '#130f0d', c1: '#f59e0b', c2: '#fb7185', meta: '#130f0d' },
-    { id: 'paper',    name: 'Paper',    desc: 'Crisp light', bg: '#f6f4ef', c1: '#ff6b4a', c2: '#059669', meta: '#f6f4ef' },
-  ];
-
-  const COLOR_PRESETS = [
-    { name: 'Coral',   primary: '#ff6b4a', secondary: '#36d399' },
-    { name: 'Indigo',  primary: '#6366f1', secondary: '#22d3ee' },
-    { name: 'Emerald', primary: '#10b981', secondary: '#fbbf24' },
-    { name: 'Cyan',    primary: '#06b6d4', secondary: '#818cf8' },
-    { name: 'Amber',   primary: '#f59e0b', secondary: '#fb7185' },
-    { name: 'Rose',    primary: '#f43f5e', secondary: '#a78bfa' },
-    { name: 'Violet',  primary: '#8b5cf6', secondary: '#34d399' },
-    { name: 'Sky',     primary: '#38bdf8', secondary: '#fb923c' },
+    { id: 'paper',    name: 'Paper Light',   meta: '#f6f4ef' },
+    { id: 'obsidian', name: 'Obsidian Dark', meta: '#080c12' },
   ];
 
   const CAT_COLORS = {
-    Health: '#36d399',
+    Health: '#06b6d4',
     Mind:   '#818cf8',
-    Growth: '#ff9e44',
+    Growth: '#10b981',
+  };
+
+  const FOCUS_AREAS = [
+    { id: 'fitness',  icon: '💪', label: 'Fitness & Health',   desc: 'Energy & movement', area: 'health' },
+    { id: 'focus',    icon: '🎯', label: 'Focus & Work',       desc: 'Deep productivity', area: 'growth' },
+    { id: 'mind',     icon: '🧘', label: 'Mindfulness & Calm', desc: 'Peace & clarity',   area: 'mind' },
+    { id: 'learning', icon: '📚', label: 'Learning & Growth',  desc: 'Books & new skills',area: 'growth' },
+    { id: 'creative', icon: '✨', label: 'Creative Projects',  desc: 'Build & create',    area: 'creative' },
+    { id: 'sleep',    icon: '🌙', label: 'Sleep & Recovery',   desc: 'Rest & routine',    area: 'health' },
+  ];
+
+  const HABIT_BANK = {
+    fitness: [
+      { name: 'Morning walk or workout', sub: '30 min movement', category: 'Health' },
+      { name: 'Drink 8 glasses of water', sub: 'Stay hydrated', category: 'Health' },
+    ],
+    focus: [
+      { name: 'Deep work block', sub: '60 min distraction-free', category: 'Growth' },
+      { name: 'Plan top 3 priorities', sub: 'Clear daily focus', category: 'Growth' },
+    ],
+    mind: [
+      { name: '10 min calm breathing', sub: 'Reset your mind', category: 'Mind' },
+      { name: 'Evening 3-line journal', sub: 'Reflect & unwind', category: 'Mind' },
+    ],
+    learning: [
+      { name: 'Read 20 pages', sub: 'Daily learning', category: 'Growth' },
+      { name: 'Practice 1 skill', sub: '25 min deliberate study', category: 'Growth' },
+    ],
+    creative: [
+      { name: 'Create for 30 minutes', sub: 'Design, write, or build', category: 'Mind' },
+      { name: 'Capture 1 new idea', sub: 'Keep momentum alive', category: 'Mind' },
+    ],
+    sleep: [
+      { name: 'Digital sunset', sub: 'Screens off 30 min early', category: 'Health' },
+      { name: 'Consistent bedtime', sub: 'Restful recovery', category: 'Health' },
+    ],
   };
 
   const IDEAS_LIBRARY = [
@@ -60,16 +85,15 @@
   ];
 
   const LIFE_AREAS = [
-    { key: 'health',   label: 'Health',   color: '#36d399' },
+    { key: 'health',   label: 'Health',   color: '#06b6d4' },
     { key: 'mind',     label: 'Mind',     color: '#818cf8' },
-    { key: 'growth',   label: 'Growth',   color: '#ff9e44' },
+    { key: 'growth',   label: 'Growth',   color: '#10b981' },
     { key: 'travel',   label: 'Travel',   color: '#38bdf8' },
     { key: 'creative', label: 'Creative', color: '#f472b6' },
   ];
 
   const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
 
-  // Crisp custom icon library
   const ICONS = {
     flame: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.5 4-3 6-3 10a5 5 0 0010 0c0-2-1-4-2-5 0 2-1.5 3-2.5 3 1-3-.5-6.5-2.5-8z"/></svg>',
     bolt: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>',
@@ -84,33 +108,33 @@
   };
 
   function loadSettings() {
-    const def = {
-      theme: 'obsidian',
-      primary: '#ff6b4a',
-      secondary: '#36d399',
-      font: 'display',
-      density: 'cozy',
-      graphics: { smooth: true, grid: true, glow: true, animate: true, labels: true },
-    };
+    const def = { theme: 'paper' };
     try {
       const p = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
-      if (p) return { ...def, ...p, graphics: { ...def.graphics, ...(p.graphics || {}) } };
+      if (p && (p.theme === 'paper' || p.theme === 'obsidian')) return { theme: p.theme };
     } catch (e) {}
     return def;
   }
-  let settings = loadSettings();
+  let settings = {
+    ...loadSettings(),
+    primary: FINAL_PRIMARY,
+    secondary: FINAL_SECONDARY,
+    font: 'sans',       // Locked: Jakarta Sans
+    density: 'sharp',   // Locked: Crisp & Sharp
+    graphics: { smooth: true, grid: true, glow: true, animate: true, labels: true }, // All permanently ON
+  };
 
   function applySettings() {
     const root = document.documentElement;
-    root.setAttribute('data-theme', settings.theme || 'obsidian');
-    root.style.setProperty('--accent', settings.primary || '#ff6b4a');
-    root.style.setProperty('--accent-2', settings.secondary || '#36d399');
-    root.setAttribute('data-font', settings.font || 'display');
-    root.setAttribute('data-density', settings.density || 'cozy');
+    root.setAttribute('data-theme', settings.theme || 'paper');
+    root.style.setProperty('--accent', FINAL_PRIMARY);
+    root.style.setProperty('--accent-2', FINAL_SECONDARY);
+    root.setAttribute('data-font', 'sans');
+    root.setAttribute('data-density', 'sharp');
     const th = THEMES.find((t) => t.id === settings.theme) || THEMES[0];
     const meta = document.getElementById('themeColorMeta');
     if (meta) meta.setAttribute('content', th.meta);
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ theme: settings.theme })); } catch (e) {}
   }
   applySettings();
 
@@ -131,53 +155,19 @@
   const TODAY = toKey(new Date());
 
   function seed() {
-    const makeLog = (rate, offset) => {
-      const o = {};
-      for (let i = 1; i <= 90; i++) if (Math.sin(i * 1.9 + offset) * 0.5 + 0.5 < rate) o[addDays(TODAY, -i)] = true;
-      return o;
-    };
-    const l1 = makeLog(0.85, 1); l1[TODAY] = true;
-    const l2 = makeLog(0.68, 3); l2[TODAY] = true;
-    const l3 = makeLog(0.74, 5);
-    const l4 = makeLog(0.71, 7); l4[TODAY] = true;
-    const l5 = makeLog(0.60, 9);
-    const l6 = makeLog(0.66, 11); l6[TODAY] = true;
-
     return {
-      userName: 'Mihir',
-      visionQuote: 'Build calmly, live fully, stay consistent.',
-      xp: 80,
+      userName: 'Friend',
+      visionQuote: 'Build your own rhythm, one day at a time.',
+      xp: 0,
       habitCat: 'All',
-      countdown: { title: 'Goa getaway', date: addDays(TODAY, 47) },
-      energy: [68, 74, 82, 62, 76, 88, 74],
-      balance: { health: 84, mind: 74, growth: 80, travel: 58, creative: 76 },
-      habits: [
-        { id: 'h1', name: 'Drink water',     sub: '8 glasses',   category: 'Health', pastel: 1, log: l1 },
-        { id: 'h2', name: 'Morning walk',    sub: '30 minutes',  category: 'Health', pastel: 0, log: l2 },
-        { id: 'h3', name: 'Read 20 pages',   sub: 'Calm focus',  category: 'Mind',   pastel: 3, log: l3 },
-        { id: 'h4', name: 'Plan tomorrow',   sub: 'Top 3 tasks', category: 'Growth', pastel: 2, log: l4 },
-        { id: 'h5', name: 'Call family',     sub: 'Check in',    category: 'Mind',   pastel: 4, log: l5 },
-        { id: 'h6', name: 'Journal 3 lines', sub: 'Evening',     category: 'Mind',   pastel: 5, log: l6 },
-      ],
-      goals: [
-        { id: 'g1', title: 'Meditate 100 times',      current: 42, target: 100, unit: 'sessions',   color: '#36d399' },
-        { id: 'g2', title: 'Launch my personal app',  current: 4,  target: 5,   unit: 'milestones', color: '#ff6b4a' },
-        { id: 'g3', title: 'Read 12 books this year', current: 5,  target: 12,  unit: 'books',      color: '#818cf8' },
-      ],
-      tasks: [
-        { id: uid(), date: TODAY, text: 'Morning sunlight & hydration',     slot: 'morning',   tag: 'health', done: true },
-        { id: uid(), date: TODAY, text: 'Deep work on personal project',    slot: 'morning',   tag: 'work',   done: true },
-        { id: uid(), date: TODAY, text: 'Review weekly goals & priorities', slot: 'afternoon', tag: 'growth', done: false },
-        { id: uid(), date: TODAY, text: 'Walk & stretch break',             slot: 'afternoon', tag: 'health', done: false },
-        { id: uid(), date: TODAY, text: 'Read 20 pages & evening journal',  slot: 'evening',   tag: 'mind',   done: false },
-      ],
-      blocks: [
-        { id: uid(), date: TODAY, title: 'Coffee & journaling', start: 7.5, duration: 0.5, done: true },
-        { id: uid(), date: TODAY, title: 'Deep focus block',    start: 10,  duration: 2,   done: true },
-        { id: uid(), date: TODAY, title: 'Lunch & slow walk',   start: 13,  duration: 1,   done: false },
-        { id: uid(), date: TODAY, title: 'Creative planning',   start: 16,  duration: 1,   done: false },
-      ],
-      notes: { [TODAY]: 'Keep today light, intentional, and proud of small wins.' },
+      countdown: { title: '30-Day Milestone', date: addDays(TODAY, 30) },
+      energy: [50, 50, 50, 50, 50, 50, 50],
+      balance: { health: 50, mind: 50, growth: 50, travel: 50, creative: 50 },
+      habits: [],
+      goals: [],
+      tasks: [],
+      blocks: [],
+      notes: {},
     };
   }
 
@@ -212,16 +202,258 @@
   function computeStreak(h) { let s = 0, c = h.log[TODAY] ? TODAY : addDays(TODAY, -1); while (h.log[c]) { s++; c = addDays(c, -1); } return s; }
   function overallStreak() { let s = 0, c = state.habits.some((h) => h.log[TODAY]) ? TODAY : addDays(TODAY, -1); while (state.habits.some((h) => h.log[c])) { s++; c = addDays(c, -1); } return s; }
 
-  // Welcome Screen Controller
+  // Animated Welcome & Personalized Onboarding Quiz
   const welcomeEl = document.getElementById('welcomeScreen');
-  const welcomeBtn = document.getElementById('welcomeStartBtn');
-  function showWelcome() { if (welcomeEl) welcomeEl.classList.remove('hidden'); }
+  const onboardCard = document.getElementById('onboardCard');
+  let obStep = 0;
+  let obData = {
+    name: '',
+    rhythm: 'early',
+    focus: ['fitness', 'focus'],
+    intensity: 5,
+    goal: 'Build a consistent daily routine',
+    eventTitle: '',
+    eventDate: addDays(TODAY, 30),
+  };
+
+  const ANIM_LOGO_SVG = `
+    <div class="anim-logo-wrap" aria-hidden="true">
+      <svg class="welcome-logo" viewBox="0 0 128 128" fill="none">
+        <defs>
+          <linearGradient id="obGrad" x1="20" y1="18" x2="108" y2="110" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="var(--accent)"/>
+            <stop offset="100%" stop-color="var(--accent-2)"/>
+          </linearGradient>
+        </defs>
+        <rect width="128" height="128" rx="30" fill="rgba(6,182,212,0.08)" stroke="url(#obGrad)" stroke-opacity="0.45" stroke-width="2.5"/>
+        <path class="anim-hex" d="M64 22L99 42v44L64 106 29 86V42L64 22z" stroke="url(#obGrad)" stroke-width="7" stroke-linejoin="round" fill="url(#obGrad)" fill-opacity="0.12"/>
+        <path class="anim-wave" d="M40 72C48 72 51 54 60 54s11 24 20 24c4 0 6-6 8-12" stroke="var(--text)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle class="anim-node" cx="88" cy="48" r="6" fill="var(--accent)"/>
+      </svg>
+    </div>`;
+
+  function buildPersonalState(ans) {
+    const nm = (ans.name || '').trim() || 'Friend';
+    const selectedFocus = ans.focus.length ? ans.focus : ['fitness', 'focus'];
+    const targetCount = Number(ans.intensity) || 5;
+
+    // Generate habits strictly from selected focus areas
+    const pool = [];
+    for (let round = 0; round < 2; round++) {
+      for (const fid of selectedFocus) {
+        const list = HABIT_BANK[fid] || [];
+        if (list[round]) pool.push(list[round]);
+      }
+    }
+    const chosen = pool.slice(0, targetCount);
+    const habits = chosen.map((h, i) => ({
+      id: `h_${uid()}_${i}`,
+      name: h.name,
+      sub: h.sub,
+      category: h.category,
+      pastel: i % 6,
+      log: {},
+    }));
+
+    // Peak energy rhythm -> quote, task slots, time blocks
+    const rhythmCfg = {
+      early:    { slot: 'morning',   quote: 'Own the morning, own the day.',            start: 6.5, block1: 'Morning routine', block2: 'Deep focus session', block3: 'Active recharge' },
+      balanced: { slot: 'afternoon', quote: 'Steady momentum beats perfection.',         start: 8.5, block1: 'Plan & warm up',  block2: 'Main priority work', block3: 'Reflect & unwind' },
+      night:    { slot: 'evening',   quote: 'Quiet focus unlocks your best ideas.',      start: 10,  block1: 'Slow start',      block2: 'Afternoon flow',     block3: 'Evening deep work' },
+    }[ans.rhythm] || { slot: 'morning', quote: 'Small steps every day.', start: 8, block1: 'Morning setup', block2: 'Focus block', block3: 'Review day' };
+
+    const tasks = [
+      { id: uid(), date: TODAY, text: `Set up your ${rhythmCfg.slot} routine`, slot: rhythmCfg.slot, tag: 'start', done: false },
+      { id: uid(), date: TODAY, text: chosen[0] ? chosen[0].name : 'Complete your first habit', slot: 'morning', tag: 'habit', done: false },
+      { id: uid(), date: TODAY, text: `Work toward: ${ans.goal || 'My main goal'}`, slot: rhythmCfg.slot, tag: 'goal', done: false },
+    ];
+
+    const blocks = [
+      { id: uid(), date: TODAY, title: rhythmCfg.block1, start: rhythmCfg.start,     duration: 1,   done: false },
+      { id: uid(), date: TODAY, title: rhythmCfg.block2, start: rhythmCfg.start + 2, duration: 1.5, done: false },
+      { id: uid(), date: TODAY, title: rhythmCfg.block3, start: rhythmCfg.start + 6, duration: 1,   done: false },
+    ];
+
+    const goals = [
+      { id: uid(), title: (ans.goal || 'Build a consistent daily routine').trim(), current: 0, target: 30, unit: 'days', color: '#06b6d4' },
+    ];
+    if (selectedFocus.includes('learning')) {
+      goals.push({ id: uid(), title: 'Finish reading 1 book', current: 0, target: 200, unit: 'pages', color: '#818cf8' });
+    }
+    if (selectedFocus.includes('fitness')) {
+      goals.push({ id: uid(), title: 'Complete 20 workouts', current: 0, target: 20, unit: 'sessions', color: '#10b981' });
+    }
+
+    const bal = { health: 40, mind: 40, growth: 40, travel: 40, creative: 40 };
+    selectedFocus.forEach((fid) => {
+      const f = FOCUS_AREAS.find((x) => x.id === fid);
+      if (f) bal[f.area] = 75;
+    });
+
+    return {
+      userName: nm,
+      visionQuote: rhythmCfg.quote,
+      xp: 0,
+      habitCat: 'All',
+      countdown: {
+        title: (ans.eventTitle || '').trim() || '30-Day Milestone',
+        date: ans.eventDate || addDays(TODAY, 30),
+      },
+      energy: [50, 50, 50, 50, 50, 50, 50],
+      balance: bal,
+      habits,
+      goals,
+      tasks,
+      blocks,
+      notes: { [TODAY]: `Day 1 in Dayflow! Focus: ${(ans.goal || 'stay consistent').trim()}.` },
+    };
+  }
+
+  function renderOnboarding() {
+    if (!onboardCard) return;
+    const totalQ = 4;
+    const progHtml = obStep >= 1 && obStep <= totalQ ? `
+      <div class="ob-top">
+        <button type="button" class="ob-back" id="obBackBtn" aria-label="Back">←</button>
+        <div class="ob-prog-track"><div class="ob-prog-fill" style="width:${(obStep / totalQ) * 100}%;"></div></div>
+        <span class="ob-step-lbl">${obStep}/${totalQ}</span>
+      </div>` : '';
+
+    let body = '';
+    if (obStep === 0) {
+      body = `
+        ${ANIM_LOGO_SVG}
+        <span class="welcome-badge">Dayflow · Personal Life OS</span>
+        <h1 class="welcome-title">Build your<br/>own rhythm.</h1>
+        <p class="welcome-sub">Answer 4 quick questions and we'll craft your custom habits, daily plan, time blocks, and dashboard — zero clutter.</p>
+        <button type="button" class="welcome-cta" id="obNextBtn">
+          <span>Personalize My App</span>
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>`;
+    } else if (obStep === 1) {
+      body = `${progHtml}
+        <h2 class="ob-q-title">First, tell us about you</h2>
+        <p class="ob-q-sub">We'll shape your daily schedule around your energy.</p>
+        <div class="ob-field">
+          <label for="obNameInp">What should we call you?</label>
+          <input id="obNameInp" type="text" class="input-base" value="${esc(obData.name)}" placeholder="Your name (e.g. Mihir)"/>
+        </div>
+        <div class="ob-field">
+          <label>When is your peak energy?</label>
+          <div class="ob-grid-3">
+            ${[['early','🌅','Early Bird','6 AM start'],['balanced','☀️','Balanced','8:30 AM'],['night','🌙','Night Owl','10 AM+']].map(([id, ico, lbl, sub]) => `
+              <button type="button" class="ob-choice ${obData.rhythm === id ? 'active' : ''}" data-rhythm="${id}">
+                <span class="ob-choice-ico">${ico}</span><strong>${lbl}</strong><span>${sub}</span>
+              </button>`).join('')}
+          </div>
+        </div>
+        <button type="button" class="welcome-cta" id="obNextBtn">Continue →</button>`;
+    } else if (obStep === 2) {
+      body = `${progHtml}
+        <h2 class="ob-q-title">What matters most?</h2>
+        <p class="ob-q-sub">Pick 1 or more focus areas for your habits.</p>
+        <div class="ob-grid-2">
+          ${FOCUS_AREAS.map((f) => `
+            <button type="button" class="ob-choice ${obData.focus.includes(f.id) ? 'active' : ''}" data-focus="${f.id}">
+              <span class="ob-choice-ico">${f.icon}</span><strong>${f.label}</strong><span>${f.desc}</span>
+            </button>`).join('')}
+        </div>
+        <button type="button" class="welcome-cta" id="obNextBtn">Continue →</button>`;
+    } else if (obStep === 3) {
+      body = `${progHtml}
+        <h2 class="ob-q-title">Daily habit pace?</h2>
+        <p class="ob-q-sub">Start comfortable so you build lasting streaks.</p>
+        <div class="ob-grid-3">
+          ${[[3,'🌱','Light','3 habits'],[5,'⚡','Steady','5 habits'],[7,'🚀','Ambitious','7 habits']].map(([n, ico, lbl, sub]) => `
+            <button type="button" class="ob-choice ${obData.intensity === n ? 'active' : ''}" data-int="${n}">
+              <span class="ob-choice-ico">${ico}</span><strong>${lbl}</strong><span>${sub}</span>
+            </button>`).join('')}
+        </div>
+        <button type="button" class="welcome-cta" id="obNextBtn">Continue →</button>`;
+    } else if (obStep === 4) {
+      body = `${progHtml}
+        <h2 class="ob-q-title">Your #1 goal right now</h2>
+        <p class="ob-q-sub">We'll track it right at the top of your routine.</p>
+        <div class="ob-field">
+          <label for="obGoalInp">Main Goal</label>
+          <input id="obGoalInp" type="text" class="input-base" value="${esc(obData.goal)}" placeholder="e.g. Build a daily routine"/>
+        </div>
+        <div class="ob-chips">
+          ${['Build a daily routine','Get fitter & healthier','Finish my big project','Read more books'].map((g) => `<button type="button" class="ob-chip" data-gchip="${g}">${g}</button>`).join('')}
+        </div>
+        <div class="form-row-2" style="width:100%;text-align:left;">
+          <div class="ob-field"><label for="obEvTitle">Milestone (optional)</label><input id="obEvTitle" type="text" class="input-base" value="${esc(obData.eventTitle)}" placeholder="e.g. 30-Day Check"/></div>
+          <div class="ob-field"><label for="obEvDate">Target Date</label><input id="obEvDate" type="date" class="input-base" value="${obData.eventDate}"/></div>
+        </div>
+        <button type="button" class="welcome-cta" id="obBuildBtn">Build My Dayflow ✨</button>`;
+    } else if (obStep === 5) {
+      const tags = obData.focus.map((id) => FOCUS_AREAS.find((f) => f.id === id)?.label).filter(Boolean);
+      body = `
+        <div class="build-ring" aria-hidden="true"></div>
+        <h2 class="ob-q-title">Crafting your plan...</h2>
+        <p class="ob-q-sub">Setting up ${obData.intensity} habits, time blocks, and your dashboard.</p>
+        <div class="build-tags">${tags.map((t) => `<span class="build-tag">✓ ${esc(t)}</span>`).join('')}</div>`;
+    }
+
+    onboardCard.innerHTML = `<div class="onboard-step-anim" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:13px;">${body}</div>`;
+
+    const back = onboardCard.querySelector('#obBackBtn');
+    if (back) back.onclick = () => { obStep = Math.max(0, obStep - 1); renderOnboarding(); };
+
+    const next = onboardCard.querySelector('#obNextBtn');
+    if (next) next.onclick = () => {
+      if (obStep === 1) {
+        const inp = onboardCard.querySelector('#obNameInp');
+        if (inp) obData.name = inp.value.trim();
+      }
+      if (obStep === 2 && !obData.focus.length) obData.focus = ['fitness'];
+      obStep++; renderOnboarding();
+    };
+
+    onboardCard.querySelectorAll('[data-rhythm]').forEach((b) => { b.onclick = () => { obData.rhythm = b.dataset.rhythm; const inp = onboardCard.querySelector('#obNameInp'); if (inp) obData.name = inp.value; renderOnboarding(); }; });
+    onboardCard.querySelectorAll('[data-focus]').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.focus;
+        if (obData.focus.includes(id)) {
+          if (obData.focus.length > 1) obData.focus = obData.focus.filter((x) => x !== id);
+        } else {
+          obData.focus.push(id);
+        }
+        renderOnboarding();
+      };
+    });
+    onboardCard.querySelectorAll('[data-int]').forEach((b) => { b.onclick = () => { obData.intensity = Number(b.dataset.int); renderOnboarding(); }; });
+    onboardCard.querySelectorAll('[data-gchip]').forEach((b) => { b.onclick = () => { obData.goal = b.dataset.gchip; const gi = onboardCard.querySelector('#obGoalInp'); if (gi) gi.value = obData.goal; }; });
+
+    const buildBtn = onboardCard.querySelector('#obBuildBtn');
+    if (buildBtn) buildBtn.onclick = () => {
+      obData.goal = onboardCard.querySelector('#obGoalInp')?.value.trim() || 'Build a consistent daily routine';
+      obData.eventTitle = onboardCard.querySelector('#obEvTitle')?.value.trim() || '';
+      obData.eventDate = onboardCard.querySelector('#obEvDate')?.value || addDays(TODAY, 30);
+      obStep = 5; renderOnboarding();
+      setTimeout(() => {
+        state = buildPersonalState(obData);
+        selectedDate = TODAY;
+        activeTab = 'dashboard';
+        saveState();
+        hideWelcome();
+        render(true);
+        showToast(`Welcome, ${state.userName}! Your plan is ready.`);
+      }, 1250);
+    };
+  }
+
+  function showWelcome() {
+    obStep = 0;
+    obData.name = state.userName || '';
+    if (welcomeEl) welcomeEl.classList.remove('hidden');
+    renderOnboarding();
+  }
   function hideWelcome() {
     if (welcomeEl) welcomeEl.classList.add('hidden');
     try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) {}
   }
-  if (welcomeBtn) welcomeBtn.onclick = hideWelcome;
-  try { if (!localStorage.getItem(WELCOME_KEY)) showWelcome(); } catch (e) {}
+  try { if (!localStorage.getItem(WELCOME_KEY)) showWelcome(); } catch (e) { showWelcome(); }
 
   // Toast / Undo Snackbar
   function showToast(msg, onUndo) {
@@ -785,52 +1017,24 @@
     c.querySelector('#openDayBtn').onclick = () => { activeTab = 'today'; render(true); };
   }
 
-  // 5. SETTINGS — Full Theme Studio + Colors + Pro Graphics + Welcome Preview
+  // 5. SETTINGS — Final locked look (Paper/Obsidian only, Cyan locked, Jakarta Sans, Crisp & Sharp, all graphics ON)
   function renderSettings(c, stg) {
     const s = (i) => (stg ? `stagger" style="--i:${i}` : '');
-    const gfx = settings.graphics;
     c.innerHTML = `
       <section class="bento-card card-pad ${s(0)}">
-        <div class="section-head"><h2>Theme Studio</h2><span class="muted">4 complete looks</span></div>
-        <div class="theme-grid">
+        <div class="section-head"><h2>Appearance</h2><span class="muted">Cyan · Final look</span></div>
+        <div class="theme-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
           ${THEMES.map((t) => `<button type="button" class="theme-card ${settings.theme === t.id ? 'active' : ''}" data-theme-id="${t.id}">
-            <div class="theme-preview" style="background:${t.bg};"><i style="background:${t.c1};"></i><i style="background:${t.c2};"></i></div>
-            <div><div class="theme-name">${t.name}</div><div class="theme-desc">${t.desc}</div></div>
+            <div class="theme-preview" style="background:${t.meta};border-color:${t.id === 'paper' ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.12)'};"><i style="background:${FINAL_PRIMARY};"></i><i style="background:${FINAL_SECONDARY};"></i></div>
+            <div><div class="theme-name">${t.name}</div><div class="theme-desc">${t.id === 'paper' ? 'Crisp light' : 'Carbon dark'}</div></div>
           </button>`).join('')}
         </div>
       </section>
 
       <section class="bento-card card-pad ${s(1)}">
-        <div class="section-head"><h2>Accent Colors</h2><span class="muted">Custom palette</span></div>
-        <div class="color-grid">
-          ${COLOR_PRESETS.map((p) => `<button type="button" class="color-swatch-btn ${settings.primary.toLowerCase() === p.primary.toLowerCase() ? 'active' : ''}" data-cpre="${p.primary}" data-csec="${p.secondary}"><span class="color-orb" style="background:linear-gradient(135deg,${p.primary} 55%,${p.secondary});"></span><span>${p.name}</span></button>`).join('')}
-        </div>
-        <div class="custom-color-row">
-          <div><div style="font-size:13px;font-weight:600;">Custom Shade</div><div class="muted">Pick any primary &amp; secondary color</div></div>
-          <div class="btn-group">
-            <input type="color" id="custPrimary" class="color-picker-input" value="${settings.primary}" aria-label="Primary color"/>
-            <input type="color" id="custSecondary" class="color-picker-input" value="${settings.secondary}" aria-label="Secondary color"/>
-          </div>
-        </div>
-      </section>
-
-      <section class="bento-card card-pad ${s(2)}">
-        <div class="section-head"><h2>Dashboard Graphics</h2><span class="muted">Visual controls</span></div>
-        <div class="toggle-list">
-          ${[['smooth','Smooth Curves'],['grid','Chart Gridlines'],['glow','Glow Accents'],['animate','Draw Animations'],['labels','Point Value Labels']].map(([k, lbl]) => `<button type="button" class="toggle-row ${gfx[k] ? 'on' : ''}" data-gfx="${k}"><span>${lbl}</span><span class="toggle-switch" aria-hidden="true"></span></button>`).join('')}
-        </div>
-      </section>
-
-      <section class="bento-card card-pad ${s(3)}">
-        <div class="section-head"><h2>Typography &amp; Cards</h2></div>
-        <div class="option-group"><span class="eyebrow">Heading Font</span><div class="option-pills">${[['display','Space Grotesk'],['sans','Jakarta Sans'],['serif','Fraunces Serif']].map(([id, lbl]) => `<button type="button" class="opt-pill ${settings.font === id ? 'active' : ''}" data-font="${id}">${lbl}</button>`).join('')}</div></div>
-        <div class="option-group"><span class="eyebrow">Card Shape</span><div class="option-pills">${[['cozy','Soft & Round'],['sharp','Crisp & Sharp']].map(([id, lbl]) => `<button type="button" class="opt-pill ${settings.density === id ? 'active' : ''}" data-dens="${id}">${lbl}</button>`).join('')}</div></div>
-      </section>
-
-      <section class="bento-card card-pad ${s(4)}">
         <div class="section-head">
           <div class="title-with-icon">
-            <span class="chart-head-icon" style="color:var(--accent-2);background:color-mix(in srgb,var(--accent-2) 16%,transparent);">
+            <span class="chart-head-icon" style="color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             </span>
             <div><p class="eyebrow">${window.DayflowNative ? 'Android APK Native' : 'Web / PWA'}</p><h3>App Updates</h3></div>
@@ -839,7 +1043,7 @@
         </div>
         <p class="muted" id="updStatusMsg">${esc(updateState.msg)}</p>
         ${updateState.status === 'available' && updateState.latest ? `
-          <div class="goal-card" style="border-color:color-mix(in srgb,var(--accent-2) 45%,transparent);background:color-mix(in srgb,var(--accent-2) 10%,var(--surface-2));">
+          <div class="goal-card" style="border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 10%,var(--surface-2));">
             <div class="goal-top">
               <div><p class="goal-title">Dayflow v${esc(updateState.latest.version)} (Build ${esc(updateState.latest.build)})</p><p class="goal-sub">${esc(updateState.latest.notes || 'New features, fixes, and polish.')}</p></div>
             </div>
@@ -857,24 +1061,18 @@
         </div>
       </section>
 
-      <section class="bento-card card-pad ${s(5)}">
-        <div class="section-head"><h3>Profile &amp; Data</h3><button type="button" id="previewWelcomeBtn" class="btn-soft">Welcome Screen</button></div>
+      <section class="bento-card card-pad ${s(2)}">
+        <div class="section-head"><h3>Profile &amp; Data</h3><button type="button" id="previewWelcomeBtn" class="btn-soft">Setup Wizard</button></div>
         <div class="btn-group">
           <button type="button" id="editProfBtn" class="btn-soft">Edit Name</button>
           <button type="button" id="exportBtn" class="btn-soft">Export JSON</button>
           <label class="btn-soft" style="display:inline-flex;align-items:center;cursor:pointer;">Import JSON<input id="importInp" type="file" accept="application/json" class="hidden"/></label>
-          <button type="button" id="resetBtn" class="btn-soft" style="color:var(--danger);">Reset Demo</button>
+          <button type="button" id="resetBtn" class="btn-soft" style="color:var(--danger);">Start Fresh</button>
         </div>
       </section>
     `;
 
-    c.querySelectorAll('[data-theme-id]').forEach((b) => { b.onclick = () => { const t = THEMES.find((x) => x.id === b.dataset.themeId); if (!t) return; settings.theme = t.id; settings.primary = t.c1; settings.secondary = t.c2; applySettings(); render(); showToast(`${t.name} theme applied`); }; });
-    c.querySelectorAll('[data-cpre]').forEach((b) => { b.onclick = () => { settings.primary = b.dataset.cpre; settings.secondary = b.dataset.csec; applySettings(); render(); showToast('Color updated'); }; });
-    c.querySelector('#custPrimary').oninput = (e) => { settings.primary = e.target.value; applySettings(); };
-    c.querySelector('#custSecondary').oninput = (e) => { settings.secondary = e.target.value; applySettings(); };
-    c.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => { const k = b.dataset.gfx; settings.graphics[k] = !settings.graphics[k]; applySettings(); render(); }; });
-    c.querySelectorAll('[data-font]').forEach((b) => { b.onclick = () => { settings.font = b.dataset.font; applySettings(); render(); }; });
-    c.querySelectorAll('[data-dens]').forEach((b) => { b.onclick = () => { settings.density = b.dataset.dens; applySettings(); render(); }; });
+    c.querySelectorAll('[data-theme-id]').forEach((b) => { b.onclick = () => { const t = THEMES.find((x) => x.id === b.dataset.themeId); if (!t) return; settings.theme = t.id; applySettings(); render(); showToast(`${t.name} theme`); }; });
     c.querySelector('#toggleUpdUrlBtn').onclick = () => { c.querySelector('#updUrlWrap').classList.toggle('hidden'); };
     c.querySelector('#saveUpdUrlBtn').onclick = () => { setUpdateUrl(c.querySelector('#updUrlInp').value.trim()); showToast('Update URL saved'); };
     c.querySelector('#checkUpdBtn').onclick = async () => {
@@ -914,7 +1112,7 @@
     c.querySelector('#editProfBtn').onclick = openNameModal;
     c.querySelector('#exportBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })); a.download = `dayflow-backup-${TODAY}.json`; a.click(); showToast('Backup exported'); };
     c.querySelector('#importInp').onchange = (e) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (Array.isArray(d.habits)) { state = d; saveState(); render(); showToast('Imported'); } } catch { showToast('Invalid JSON'); } }; r.readAsText(f); };
-    c.querySelector('#resetBtn').onclick = () => { state = seed(); selectedDate = TODAY; saveState(); render(); showToast('Demo restored'); };
+    c.querySelector('#resetBtn').onclick = () => { try { localStorage.removeItem(WELCOME_KEY); } catch (e) {} state = seed(); selectedDate = TODAY; saveState(); showWelcome(); };
   }
 
   // Modals
