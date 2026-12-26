@@ -9,10 +9,10 @@
 
   const APP_VERSION = (window.DayflowNative && typeof window.DayflowNative.getVersionName === 'function')
     ? window.DayflowNative.getVersionName()
-    : '2.1.2';
+    : '2.2.0';
   const APP_BUILD = (window.DayflowNative && typeof window.DayflowNative.getVersionCode === 'function')
-    ? Number(window.DayflowNative.getVersionCode()) || 5
-    : 5;
+    ? Number(window.DayflowNative.getVersionCode()) || 6
+    : 6;
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -340,15 +340,44 @@
     return due ? Math.round((done / due) * 100) : 0;
   }
 
+  function weekCount(h, dateKey) {
+    const mon = getMonday(dateKey);
+    let n = 0;
+    for (let i = 0; i < 7; i++) if (h.log && h.log[addDays(mon, i)]) n++;
+    return n;
+  }
+  // Due today: scheduled daily habits, or weekly habits whose weekly target is still open. Done habits stay counted.
+  function isDueToday(h) {
+    if (h.log && h.log[TODAY]) return true;
+    if (h.restDays && h.restDays[TODAY]) return false;
+    if (h.scheduleType === 'weekly') return weekCount(h, TODAY) < (Number(h.weeklyTarget) || 3);
+    return isHabitScheduled(h, TODAY);
+  }
+  // A day keeps the overall streak if a habit was done, or if every due daily habit was a rest day or unscheduled.
+  function dayKeepsStreak(dateKey) {
+    if (state.habits.some((h) => h.log && h.log[dateKey])) return true;
+    const due = state.habits.filter((h) => h.scheduleType !== 'weekly' && !(h.restDays && h.restDays[dateKey]) && isHabitScheduled(h, dateKey));
+    return due.length === 0 && state.habits.some((h) => h.scheduleType !== 'weekly');
+  }
   function overallStreak() {
     let s = 0;
     let c = state.habits.some((h) => h.log && h.log[TODAY]) ? TODAY : addDays(TODAY, -1);
     for (let i = 0; i < 365; i++) {
-      if (state.habits.some((h) => h.log && h.log[c])) s++;
+      if (dayKeepsStreak(c)) s++;
       else break;
       c = addDays(c, -1);
     }
     return s;
+  }
+  function syncNativeWidget() {
+    if (window.DayflowNative && typeof window.DayflowNative.updateWidget === 'function') {
+      try {
+        const due = state.habits.filter(isDueToday);
+        const done = due.filter((h) => h.log && h.log[TODAY]).length;
+        const next = findNextUp();
+        window.DayflowNative.updateWidget(done, due.length, overallStreak(), next ? next.title : 'All caught up');
+      } catch (e) {}
+    }
   }
 
   function applyLinkedGoals(habit, deltaSign) {
@@ -417,6 +446,11 @@
     const rem = getTimerRemainingSec();
     const el = document.getElementById('pomoVal');
     if (el) el.textContent = fmtTimer(rem);
+    const arc = document.getElementById('pomoArc');
+    if (arc && t.durationSec > 0) {
+      const circ = 2 * Math.PI * 72;
+      arc.setAttribute('stroke-dashoffset', String(circ * (1 - rem / t.durationSec)));
+    }
     if (rem <= 0 && !timerFinishedShown) {
       timerFinishedShown = true;
       t.running = false;
@@ -768,11 +802,12 @@
     try { window.scrollTo({ top: render._lastTab === activeTab ? prevY : 0, behavior: 'instant' }); } catch (e) {}
     render._lastTab = activeTab;
     ensureTimerLoop();
+    syncNativeWidget();
   }
 
   /* ── 1. HOME (Calm) ── */
   function findNextUp() {
-    const h = state.habits.find((x) => isHabitScheduled(x, TODAY) && !(x.log && x.log[TODAY]) && !(x.restDays && x.restDays[TODAY]));
+    const h = state.habits.find((x) => isDueToday(x) && !(x.log && x.log[TODAY]));
     if (h) return { type: 'habit', id: h.id, label: 'Next Habit', title: h.name, sub: h.sub || h.category };
     const t = state.tasks.find((x) => x.date === TODAY && !x.done);
     if (t) return { type: 'task', id: t.id, label: 'Next Task', title: t.text, sub: t.slot || 'Today' };
@@ -782,7 +817,7 @@
   }
 
   function renderHome(c) {
-    const scheduled = state.habits.filter((h) => isHabitScheduled(h, TODAY) && !(h.restDays && h.restDays[TODAY]));
+    const scheduled = state.habits.filter(isDueToday);
     const doneH = scheduled.filter((h) => h.log && h.log[TODAY]).length;
     const totalH = scheduled.length;
     const pct = totalH ? Math.round((doneH / totalH) * 100) : 0;
@@ -791,7 +826,9 @@
     const wsDays = daysUntil(state.workshop.openingDate);
     const isSunday = new Date().getDay() === 0;
     const isMonthEnd = isLastDayOfMonth(TODAY);
-    const reviewNeeded = (isSunday || isMonthEnd) && !state.reviews.some((r) => r.date === TODAY);
+    const lastWeekly = state.reviews.filter((r) => r.type === 'weekly').map((r) => r.date).sort().pop();
+    const weeklyDue = !lastWeekly || Math.round((fromKey(TODAY) - fromKey(lastWeekly)) / 86400000) >= 7;
+    const reviewNeeded = (isSunday || isMonthEnd || weeklyDue) && !state.reviews.some((r) => r.date === TODAY);
 
     c.innerHTML = `
       <section class="next-up-card">
@@ -808,7 +845,7 @@
       ${reviewNeeded ? `
         <section class="bento-card card-pad">
           <div class="section-head">
-            <div><p class="eyebrow">${isMonthEnd ? 'Monthly Review' : 'Sunday Weekly Review'}</p><h3>Take 3 minutes to reflect</h3></div>
+            <div><p class="eyebrow">${isMonthEnd ? 'Monthly Review' : 'Weekly Review'}</p><h3>Take 3 minutes to reflect</h3></div>
             <button type="button" id="openReviewBtn" class="btn-primary">Start review</button>
           </div>
         </section>` : ''}
@@ -900,7 +937,9 @@
   function renderInsights(c) {
     const totalH = state.habits.length || 1;
     const doneH = state.habits.filter((h) => h.log && h.log[TODAY]).length;
-    const dailyPct = state.habits.length ? Math.round((doneH / totalH) * 100) : 0;
+    const dueList = state.habits.filter(isDueToday);
+    const dailyDone = dueList.filter((h) => h.log && h.log[TODAY]).length;
+    const dailyPct = dueList.length ? Math.round((dailyDone / dueList.length) * 100) : 0;
     const week = Array.from({ length: 7 }, (_, i) => addDays(TODAY, i - 6));
     const wLabels = week.map((d) => fromKey(d).toLocaleDateString(undefined, { weekday: 'short' }));
     const wCounts = week.map((d) => state.habits.filter((h) => h.log && h.log[d]).length);
@@ -922,7 +961,7 @@
       </div>
 
       <div class="kpi-grid">
-        <div class="kpi-tile"><span class="eyebrow">Daily</span><span class="kpi-val tabular">${dailyPct}%</span><span class="muted">${doneH}/${state.habits.length} done</span></div>
+        <div class="kpi-tile"><span class="eyebrow">Daily</span><span class="kpi-val tabular">${dailyPct}%</span><span class="muted">${dailyDone}/${dueList.length} due today</span></div>
         <div class="kpi-tile"><span class="eyebrow">7-Day Avg</span><span class="kpi-val tabular">${weeklyAvg}%</span><span class="muted">Weekly rate</span></div>
         <div class="kpi-tile"><span class="eyebrow">30-Day</span><span class="kpi-val tabular">${cons30}%</span><span class="muted">Consistency</span></div>
         <div class="kpi-tile"><span class="eyebrow">Streak</span><span class="kpi-val tabular">${streak}d</span><span class="muted">Goal: ${nextMs}d</span></div>
@@ -1132,12 +1171,32 @@
         <div class="stack">
           <section class="bento-card card-pad">
             <div class="pomo-row">
-              <div><p class="eyebrow">${t.mode === 'focus' ? 'Focus Timer' : 'Break Timer'}</p><div id="pomoVal" class="pomo-num tabular">${fmtTimer(remSec)}</div></div>
-              <div class="btn-group">
-                <button type="button" id="pomoMode" class="btn-soft">${t.mode === 'focus' ? 'Break' : 'Focus'}</button>
+              <div class="pomo-ring-wrap">
+                <svg class="pomo-ring-svg" width="164" height="164" viewBox="0 0 164 164" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="pomoGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="var(--accent)"/>
+                      <stop offset="100%" stop-color="var(--accent-2)"/>
+                    </linearGradient>
+                  </defs>
+                  <circle cx="82" cy="82" r="72" fill="none" stroke="var(--surface-soft)" stroke-width="10"/>
+                  <circle id="pomoArc" class="pomo-arc svg-glow" cx="82" cy="82" r="72" fill="none" stroke="${t.mode === 'focus' ? 'url(#pomoGrad)' : 'var(--cat-growth)'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 72).toFixed(2)}" stroke-dashoffset="${((2 * Math.PI * 72) * (1 - (t.durationSec ? remSec / t.durationSec : 1))).toFixed(2)}"/>
+                </svg>
+                <div class="pomo-ring-center">
+                  <span class="pomo-status"><span class="pomo-live-dot ${t.running ? 'active' : ''}"></span>${t.mode === 'focus' ? 'Focus' : 'Break'}</span>
+                  <div id="pomoVal" class="pomo-num tabular">${fmtTimer(remSec)}</div>
+                  <span class="pomo-sub">${t.mode === 'focus' ? `${t.focusMinutes || 25} min` : `${t.breakMinutes || 5} min`}</span>
+                </div>
+              </div>
+              <div class="btn-group" style="justify-content:center;">
                 <button type="button" id="pomoToggle" class="btn-primary">${t.running ? 'Pause' : 'Start'}</button>
+                <button type="button" id="pomoEditBtn" class="btn-soft">Edit</button>
+                <button type="button" id="pomoMode" class="btn-soft">${t.mode === 'focus' ? 'Break' : 'Focus'}</button>
                 <button type="button" id="pomoReset" class="btn-soft">Reset</button>
               </div>
+            </div>
+            <div class="seg-bar" role="group" aria-label="Focus duration presets">
+              ${[15, 25, 45, 60].map((m) => `<button type="button" class="seg-btn ${t.mode === 'focus' && Number(t.focusMinutes || 25) === m ? 'active' : ''}" data-pmin="${m}">${m}m</button>`).join('')}
             </div>
           </section>
 
@@ -1414,7 +1473,7 @@
     }
     if ('Notification' in window) {
       if (Notification.permission === 'default') Notification.requestPermission().catch(() => {});
-      return Notification.permission === 'granted';
+      return false; // browsers cannot schedule timed background alerts; only the Android bridge can
     }
     return false;
   }
@@ -1492,7 +1551,7 @@
 
       <section class="bento-card card-pad">
         <div class="section-head"><h3>Profile &amp; Data</h3><button type="button" id="replaySetupBtn" class="btn-soft">Replay setup</button></div>
-        <p class="muted">Last backup: ${esc(state.lastBackupDate || 'Never')}</p>
+        <p class="muted">Last local snapshot: ${esc(state.lastBackupDate || 'Never')}. Stays on this device — Export JSON to keep a copy elsewhere.</p>
         <div class="btn-group">
           <button type="button" id="editProfBtn" class="btn-soft">Edit Name</button>
           <button type="button" id="exportBtn" class="btn-soft">Export JSON</button>
@@ -1528,7 +1587,7 @@
       if (state.reminders.morningEnabled) scheduled = scheduleReminderBridge('Time for your morning plan', state.reminders.morningTime) || scheduled;
       if (state.reminders.eveningEnabled) scheduled = scheduleReminderBridge('Evening mood & habit check-in', state.reminders.eveningTime) || scheduled;
       if (state.reminders.streakNudge) scheduled = scheduleReminderBridge('Keep your Dayflow streak alive', state.reminders.eveningTime) || scheduled;
-      showToast(scheduled ? 'Notifications scheduled' : 'Notification settings saved');
+      showToast(scheduled ? 'Notifications scheduled' : (window.DayflowNative ? 'Notification settings saved' : 'Saved. Timed alerts work in the Android app only.'));
     };
     c.querySelector('#saveUpdUrlBtn').onclick = () => { setUpdateUrl(c.querySelector('#updUrlInp').value.trim()); showToast('URL saved'); };
     c.querySelector('#checkUpdBtn').onclick = async () => {
@@ -1573,12 +1632,13 @@
       r.onload = () => {
         try {
           const d = JSON.parse(r.result);
-          if (d && Array.isArray(d.habits)) { state = migrateState(d); saveState(); render(); showToast('Backup imported'); }
+          if (d && Array.isArray(d.habits) && confirm('Replace all current data with this backup?')) { state = migrateState(d); saveState(); render(); showToast('Backup imported'); }
         } catch { showToast('Invalid JSON file'); }
       };
       r.readAsText(f);
     };
     c.querySelector('#resetBtn').onclick = () => {
+      if (!confirm('Erase all Dayflow data on this device? Export a backup first to keep it.')) return;
       try { localStorage.removeItem(WELCOME_KEY); } catch (e) {}
       state = defaultState(); selectedDate = TODAY; saveState(); showWelcome();
     };
@@ -1679,7 +1739,7 @@
       m.querySelector('#closeM').onclick = closeModal;
       m.querySelector('#restBtn').onclick = () => { h.restDays = h.restDays || {}; h.restDays[TODAY] = !restToday; saveState(); closeModal(); render(); showToast(restToday ? 'Rest day removed' : 'Rest day marked'); };
       m.querySelector('#freezeBtn').onclick = () => { h.freezesUsed = h.freezesUsed || []; if (!h.freezesUsed.includes(mon)) h.freezesUsed.push(mon); saveState(); closeModal(); render(); showToast('Streak freeze applied'); };
-      m.querySelector('#delHBtn').onclick = () => { state.habits = state.habits.filter((x) => x.id !== hid); saveState(); closeModal(); render(); showToast('Habit deleted'); };
+      m.querySelector('#delHBtn').onclick = () => { if (!confirm('Delete this habit and its history?')) return; state.habits = state.habits.filter((x) => x.id !== hid); saveState(); closeModal(); render(); showToast('Habit deleted'); };
     });
   }
 
@@ -1701,7 +1761,7 @@
       </form>`, (m) => {
       m.querySelector('#closeM').onclick = closeModal;
       const ag = m.querySelector('#archG'); if (ag) ag.onclick = () => { g.archived = true; saveState(); closeModal(); render(); showToast('Goal archived'); };
-      const dg = m.querySelector('#delG'); if (dg) dg.onclick = () => { state.goals = state.goals.filter((x) => x.id !== gid); saveState(); closeModal(); render(); showToast('Goal deleted'); };
+      const dg = m.querySelector('#delG'); if (dg) dg.onclick = () => { if (!confirm('Delete this goal?')) return; state.goals = state.goals.filter((x) => x.id !== gid); saveState(); closeModal(); render(); showToast('Goal deleted'); };
       m.querySelector('#gForm').onsubmit = (e) => {
         e.preventDefault();
         const linked = Array.from(m.querySelectorAll('input[name="lh"]:checked')).map((i) => i.value);
@@ -1755,7 +1815,7 @@
       <form id="lForm" class="stack-sm">
         <div><label class="field-label">Minutes</label><input id="lMin" type="number" min="1" class="input-base" value="${defaultMin || 25}" required/></div>
         <div><label class="field-label">Short takeaway</label><input id="lNote" class="input-base" required placeholder="What did you learn?"/></div>
-        <div><label class="field-label">Link to goal (optional)</label><select id="lGoal" class="input-base"><option value="">None</option>${state.goals.filter((g) => !g.archived).map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select></div>
+        <div><label class="field-label">Link to a minutes-based goal (optional)</label><select id="lGoal" class="input-base"><option value="">None</option>${state.goals.filter((g) => !g.archived && /min/i.test(g.unit || '')).map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select></div>
         <div class="modal-footer"><span></span><button type="submit" class="btn-primary">Save session</button></div>
       </form>`, (m) => {
       m.querySelector('#closeM').onclick = closeModal;

@@ -158,6 +158,22 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void updateWidget(final int done, final int total, final int streak, final String nextTitle) {
+            runOnUiThread(() -> {
+                try {
+                    getSharedPreferences(DayflowWidgetProvider.PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt("done", done)
+                        .putInt("total", total)
+                        .putInt("streak", streak)
+                        .putString("next", nextTitle != null ? nextTitle : "Open Dayflow to plan today")
+                        .apply();
+                    DayflowWidgetProvider.refreshAll(MainActivity.this);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
         public void openExternalUrl(final String url) {
             runOnUiThread(() -> {
                 try {

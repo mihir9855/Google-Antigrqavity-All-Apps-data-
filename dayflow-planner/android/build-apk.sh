@@ -55,6 +55,7 @@ javac --release 11 \
   -d "$BUILD_DIR/classes" \
   "$BUILD_DIR/gen/com/mihir/dayflow/R.java" \
   "$APP_DIR/src/com/mihir/dayflow/ApkFileProvider.java" \
+  "$APP_DIR/src/com/mihir/dayflow/DayflowWidgetProvider.java" \
   "$APP_DIR/src/com/mihir/dayflow/MainActivity.java"
 
 # 4. Dex bytecode with d8

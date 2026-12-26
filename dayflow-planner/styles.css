@@ -13,12 +13,12 @@
   --text: #111827;
   --text-muted: #4b5563; /* >= 7:1 on #fff */
   --text-soft: #596270;  /* >= 5.7:1 on #fff */
-  --accent: #0891b2;
+  --accent: #0e7490;
   --accent-bright: #06b6d4;
   --accent-2: #6366f1;
   --accent-ink: #ffffff;
-  --cat-health: #06b6d4;
-  --cat-mind: #818cf8;
+  --cat-health: #0e7490;
+  --cat-mind: #6366f1;
   --cat-growth: #10b981;
   --ok: #059669;
   --warn: #b45309;
@@ -533,8 +533,38 @@ textarea.input-base { padding: var(--sp-3); resize: vertical; line-height: 1.5; 
 .plan-grid { display: grid; grid-template-columns: 1fr; gap: var(--sp-3); }
 @media (min-width: 820px) { .plan-grid { grid-template-columns: 1.15fr 0.85fr; align-items: start; } }
 
-.pomo-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
-.pomo-num { font-size: 36px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+.pomo-row { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); text-align: center; }
+.pomo-ring-wrap {
+  position: relative;
+  width: 164px; height: 164px;
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto;
+}
+.pomo-ring-svg { transform: rotate(-90deg); display: block; }
+.pomo-arc { transition: stroke-dashoffset 0.35s linear; }
+.pomo-ring-center {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+}
+.pomo-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.pomo-live-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--text-soft);
+}
+.pomo-live-dot.active {
+  background: var(--accent);
+  animation: pomoPulse 1.4s ease-in-out infinite;
+}
+@keyframes pomoPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.45); opacity: 0.5; }
+}
+.pomo-num { font-size: 38px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; }
+.pomo-sub { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 
 .task-form { display: grid; grid-template-columns: 1fr; gap: var(--sp-2); }
 @media (min-width: 520px) { .task-form { grid-template-columns: 1fr 128px auto; } }
