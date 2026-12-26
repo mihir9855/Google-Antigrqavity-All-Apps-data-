@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayflow-v22';
+const CACHE_NAME = 'dayflow-v23';
 const ASSETS = [
   './',
   './index.html',

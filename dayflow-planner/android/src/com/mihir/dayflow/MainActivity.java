@@ -41,12 +41,14 @@ public class MainActivity extends Activity {
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        // Keep WebView safely inside system status bar and navigation bar (fixes Android 15+ edge-to-edge overlap)
+        // Keep WebView safely inside system status bar and navigation bar (adapts dynamically on Galaxy S24 FE / Android 7-16)
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int left = 0, top = 0, right = 0, bottom = 0;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 android.graphics.Insets bars = insets.getInsets(
-                    android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout()
+                    android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout()
+                    | android.view.WindowInsets.Type.ime()
                 );
                 left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
             } else {
@@ -56,10 +58,11 @@ public class MainActivity extends Activity {
                 bottom = insets.getSystemWindowInsetBottom();
             }
             v.setPadding(left, top, right, bottom);
-            return insets;
+            return android.view.WindowInsets.CONSUMED;
         });
 
         setContentView(root);
+        root.requestApplyInsets();
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);

@@ -745,22 +745,19 @@ details.adv-box summary {
 }
 details.adv-box .adv-body { padding: 0 var(--sp-3) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); }
 
-/* ── Floating Bottom Dock (Mobile) ── */
+/* ── Bottom Navigation Bar (Mobile — flush, zero bleed below) ── */
 .floating-dock {
   position: fixed;
-  left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
+  left: 0; right: 0; bottom: 0;
   z-index: 40;
-  width: min(calc(100vw - 24px), 420px);
+  width: 100%;
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center; gap: var(--sp-1);
-  padding: 6px var(--sp-2);
-  border-radius: var(--radius-lg);
-  background: var(--dock-bg);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-lg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  padding: 6px var(--sp-2) calc(8px + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border-strong);
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08);
 }
 .dock-btn {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
