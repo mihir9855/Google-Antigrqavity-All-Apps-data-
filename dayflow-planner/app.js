@@ -258,9 +258,10 @@
     render();
   }
   let selectedDate = TODAY;
-  let planView = 'week'; // 'week' | 'month' | 'workshop' | 'family'
+  let planView = 'month'; // 'month' | 'workshop' | 'family'
   let calendarMonth = new Date(fromKey(TODAY).getFullYear(), fromKey(TODAY).getMonth(), 1);
   let updateState = { status: 'idle', msg: 'Ready to check for updates', latest: null };
+  let settingsAdvOpen = false;
   let timerInterval = null;
   let timerFinishedShown = false;
 
@@ -1415,6 +1416,18 @@
       const selDt = fromKey(selectedDate);
 
       body = `
+        <section class="bento-card card-pad cal-card">
+          <div class="cal-header">
+            <h3 class="cal-month-title">${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
+            <div class="cal-nav">
+              <button type="button" id="prevMo" class="cal-nav-btn" aria-label="Previous month">‹</button>
+              <button type="button" id="nextMo" class="cal-nav-btn" aria-label="Next month">›</button>
+            </div>
+          </div>
+          <div class="cal-weekdays">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d) => `<div>${d}</div>`).join('')}</div>
+          <div class="cal-days">${cells.map((k) => k ? `<button type="button" class="cal-day ${k === selectedDate ? 'selected' : ''} ${k === TODAY ? 'today' : ''}" data-pday="${k}"><span class="tabular cal-day-num">${fromKey(k).getDate()}</span><span class="dot-row">${state.habits.some((h) => h.log && h.log[k]) ? '<span class="mini-dot" style="background:var(--cat-health);"></span>' : ''}${state.tasks.some((t) => t.date === k || t.dueDate === k) ? '<span class="mini-dot" style="background:var(--cat-growth);"></span>' : ''}${blocksForDate(k).length ? '<span class="mini-dot" style="background:var(--cat-mind);"></span>' : ''}</span></button>` : '<div></div>').join('')}</div>
+        </section>
+
         <section class="bento-card card-pad plan-day-card">
           <div class="section-head">
             <div class="plan-day-head">
@@ -1448,18 +1461,6 @@
             <p class="eyebrow">Day timeline</p>
             ${renderTimelineHtml(dayBlocks, selectedDate)}
           </div>
-        </section>
-
-        <section class="bento-card card-pad">
-          <div class="section-head">
-            <h3>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
-            <div class="btn-group">
-              <button type="button" id="prevMo" class="btn-soft">Prev</button>
-              <button type="button" id="nextMo" class="btn-soft">Next</button>
-            </div>
-          </div>
-          <div class="cal-weekdays">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d) => `<div>${d}</div>`).join('')}</div>
-          <div class="cal-days">${cells.map((k) => k ? `<button type="button" class="cal-day ${k === selectedDate ? 'selected' : ''} ${k === TODAY ? 'today' : ''}" data-pday="${k}"><span class="tabular" style="font-size:13px;font-weight:700;">${fromKey(k).getDate()}</span><span class="dot-row">${state.habits.some((h) => h.log && h.log[k]) ? '<span class="mini-dot" style="background:var(--cat-health);"></span>' : ''}${state.tasks.some((t) => t.date === k || t.dueDate === k) ? '<span class="mini-dot" style="background:var(--cat-growth);"></span>' : ''}${blocksForDate(k).length ? '<span class="mini-dot" style="background:var(--cat-mind);"></span>' : ''}</span></button>` : '<div></div>').join('')}</div>
         </section>`;
     } else if (planView === 'workshop') {
       const ws = state.workshop;
@@ -1592,7 +1593,7 @@
         </div>
       </section>
 
-      <details class="adv-box bento-card">
+      <details class="adv-box bento-card" id="advDetails" ${settingsAdvOpen ? 'open' : ''}>
         <summary>Advanced</summary>
         <div class="adv-body">
           <p class="muted">Runtime: ${window.DayflowNative ? 'Android APK Native' : 'Web / PWA'}</p>
@@ -1666,7 +1667,10 @@
     c.querySelector('#editProfBtn').onclick = openNameModal;
     c.querySelector('#replaySetupBtn').onclick = showWelcome;
     c.querySelector('#saveUpdUrlBtn').onclick = () => { setUpdateUrl(c.querySelector('#updUrlInp').value.trim()); showToast('URL saved'); };
+    const advEl = c.querySelector('#advDetails');
+    if (advEl) advEl.addEventListener('toggle', () => { settingsAdvOpen = advEl.open; });
     c.querySelector('#checkUpdBtn').onclick = async () => {
+      settingsAdvOpen = true;
       updateState = { status: 'checking', msg: 'Checking release server...', latest: null }; render();
       try {
         const res = await fetch(`${getUpdateUrl()}?t=${Date.now()}`, { cache: 'no-store' });
@@ -1675,6 +1679,7 @@
         if (Number(data.build || 0) > APP_BUILD && data.apkUrl) updateState = { status: 'available', msg: 'Update available.', latest: data };
         else updateState = { status: 'latest', msg: 'You are on the latest version.', latest: null };
       } catch (e) { updateState = { status: 'error', msg: 'Could not reach update server.', latest: null }; }
+      settingsAdvOpen = true;
       render();
     };
     const ib = c.querySelector('#installUpdBtn');
