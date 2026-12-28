@@ -13,6 +13,9 @@
   const APP_BUILD = (window.DayflowNative && typeof window.DayflowNative.getVersionCode === 'function')
     ? Number(window.DayflowNative.getVersionCode()) || 8
     : 8;
+  if (window.DayflowNative) {
+    document.documentElement.setAttribute('data-native', 'android');
+  }
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

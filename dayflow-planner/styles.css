@@ -1110,3 +1110,20 @@ details.adv-box .adv-body { padding: 0 var(--sp-3) var(--sp-3); display: flex; f
   padding: 10px 12px; font-size: 13.5px; color: var(--text); resize: vertical; outline: none;
 }
 
+/* ── Android APK: MainActivity already pads WebView inside black system bars ── */
+[data-native="android"] .topbar {
+  padding: var(--sp-2) var(--sp-4) var(--sp-2);
+}
+[data-native="android"] .floating-dock {
+  padding: 6px var(--sp-2) 6px;
+}
+[data-native="android"] .main-canvas {
+  padding-bottom: 84px;
+}
+[data-native="android"] .mobile-fab {
+  bottom: 72px;
+}
+[data-native="android"] .toast {
+  bottom: 80px;
+}
+
