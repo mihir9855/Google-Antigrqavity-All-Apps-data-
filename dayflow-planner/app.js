@@ -852,38 +852,40 @@
     const reviewNeeded = (isSunday || isMonthEnd || weeklyDue) && !state.reviews.some((r) => r.date === TODAY);
 
     c.innerHTML = `
-      <section class="next-up-card">
-        <div class="next-up-top">
-          <div>
-            <p class="eyebrow">${esc(greeting())}, ${esc(state.userName)}</p>
-            <h1 class="next-up-title">${next ? esc(next.title) : 'All caught up for today'}</h1>
-            <p class="muted">${next ? `${esc(next.label)} · ${esc(next.sub)}` : 'Enjoy calm space or plan tomorrow.'}</p>
+      <section class="home-hero">
+        <div class="home-hero-top">
+          <div class="home-hero-greet">
+            <p class="eyebrow">${esc(fmtDateLong(TODAY))}</p>
+            <h1 class="home-greet-title">${esc(greeting())}, ${esc(state.userName)}</h1>
+            <p class="home-hero-sub">${totalH ? `${doneH} of ${totalH} due habits done` : 'No habits due today'}</p>
           </div>
-          ${next ? `<button type="button" id="markNextBtn" class="btn-primary">Mark done</button>` : `<button type="button" id="goTodayEmptyBtn" class="btn-soft">Open Today</button>`}
-        </div>
-      </section>
-
-      <section class="bento-card card-pad">
-        <div class="home-ring-row">
-          <div class="stack-sm">
-            <p class="eyebrow">Today's progress</p>
-            <h2 style="margin:0;">${totalH ? `${doneH} of ${totalH} due` : 'No habits due'}</h2>
-            <p class="muted">${fmtDateLong(TODAY)}</p>
-          </div>
-          <div class="ring-box">
-            ${ringSvg(pct, 92, 'var(--accent)', 8)}
+          <div class="ring-box home-ring-box">
+            ${ringSvg(pct, 82, 'var(--accent)', 7.5)}
             <div class="ring-center tabular"><span>${pct}%</span><span class="ring-sub">done</span></div>
           </div>
         </div>
+
+        <div class="home-next-strip">
+          <div class="home-next-meta">
+            <span class="home-next-pill">${next ? esc(next.label) : 'ALL DONE'}</span>
+            <p class="home-next-title">${next ? esc(next.title) : 'All caught up for today'}</p>
+            <p class="home-next-sub">${next ? esc(next.sub) : 'Enjoy calm space or plan tomorrow.'}</p>
+          </div>
+          ${next ? `<button type="button" id="markNextBtn" class="btn-primary home-next-btn">Mark done</button>` : `<button type="button" id="goTodayEmptyBtn" class="btn-soft home-next-btn">Open Today</button>`}
+        </div>
       </section>
 
-      <section class="bento-card card-pad">
-        <div class="section-head"><h3>Due today</h3></div>
-        ${dueHabits.length ? `<div class="habit-grid">${dueHabits.map((h) => {
+      <section class="bento-card card-pad home-due-card">
+        <div class="section-head">
+          <h3>Due today</h3>
+          ${totalH ? `<span class="home-count-pill tabular">${doneH}/${totalH}</span>` : ''}
+        </div>
+        ${totalH ? `<div class="home-mini-track" aria-hidden="true"><div class="home-mini-fill" style="width:${pct}%;"></div></div>` : ''}
+        ${dueHabits.length ? `<div class="habit-grid home-habit-grid">${dueHabits.map((h) => {
           const done = Boolean(h.log && h.log[TODAY]);
           const color = CAT_VARS[h.category] || CAT_VARS.Health;
-          return `<div class="habit-row ${done ? 'done' : ''}" data-hrow="${h.id}" style="--h-color:${color};">
-            <button type="button" class="habit-toggle-btn" data-htog="${h.id}" aria-label="Mark ${esc(h.name)} ${done ? 'incomplete' : 'done'}">${done ? '✓' : ''}</button>
+          return `<div class="habit-row home-habit-row ${done ? 'done' : ''}" data-hrow="${h.id}" style="--h-color:${color};">
+            <button type="button" class="habit-toggle-btn home-check-btn" data-htog="${h.id}" aria-label="Mark ${esc(h.name)} ${done ? 'incomplete' : 'done'}"><span class="home-check-ring" aria-hidden="true">${done ? '✓' : ''}</span></button>
             <button type="button" class="habit-main" data-hstat="${h.id}">
               <p class="habit-name">${esc(h.name)}</p>
               <p class="habit-sub">${esc(h.sub || h.category)}</p>
@@ -897,35 +899,38 @@
           </div>`}
       </section>
 
-      <section class="bento-card card-pad">
+      <section class="bento-card card-pad home-mood-card">
         <div class="section-head">
-          <div><p class="eyebrow">Mood &amp; Stress Check-in</p><h3>How are you feeling today?</h3></div>
-          ${moodToday.score ? `<span class="cat-pill">${MOOD_META[moodToday.score - 1].label} (${moodToday.score}/5)</span>` : ''}
+          <div><p class="eyebrow">Daily Check-in</p><h3>How are you feeling?</h3></div>
+          ${moodToday.score ? `<span class="cat-pill">${MOOD_META[moodToday.score - 1].face} ${MOOD_META[moodToday.score - 1].label}</span>` : ''}
         </div>
         <div class="mood-row">
           ${MOOD_META.map((m) => `<button type="button" class="mood-btn ${moodToday.score === m.val ? 'active' : ''}" data-mood="${m.val}" aria-label="${m.label} (${m.val} of 5)"><span class="mood-face" aria-hidden="true">${m.face}</span><span>${m.label}</span></button>`).join('')}
         </div>
-        <div class="btn-group" style="flex-wrap:nowrap;">
+        <div class="home-note-row">
           <input id="moodNoteInp" class="input-base" type="text" placeholder="Optional one-line note..." value="${esc(moodToday.note || '')}"/>
           <button type="button" id="saveMoodNoteBtn" class="btn-soft">Save</button>
         </div>
       </section>
 
       ${reviewNeeded ? `
-        <section class="bento-card card-pad">
+        <section class="bento-card card-pad home-review-card">
           <div class="section-head">
             <div><p class="eyebrow">${isMonthEnd ? 'Monthly Review' : 'Weekly Review'}</p><h3>Take 3 minutes to reflect</h3></div>
             <button type="button" id="openReviewBtn" class="btn-primary">Start review</button>
           </div>
         </section>` : ''}
 
-      <button type="button" class="ticket-card" id="openWorkshopCard">
-        <div>
+      <button type="button" class="ticket-card home-ws-card" id="openWorkshopCard">
+        <div class="home-ws-meta">
           <p class="eyebrow">Workshop Countdown</p>
-          <h3 style="margin:2px 0 0;">${esc(state.workshop.title)}</h3>
+          <h3 class="home-ws-title">${esc(state.workshop.title)}</h3>
           <p class="muted">Opening ${fmtDateNice(state.workshop.openingDate)} ${fromKey(state.workshop.openingDate).getFullYear()}</p>
         </div>
-        <div class="digit-group"><span class="digit-box tabular">${wsDays}</span><span class="digit-unit">days</span></div>
+        <div class="home-ws-right">
+          <div class="digit-group"><span class="digit-box tabular">${wsDays}</span><span class="digit-unit">days left</span></div>
+          <span class="home-ws-chev" aria-hidden="true">›</span>
+        </div>
       </button>
     `;
 
